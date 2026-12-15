@@ -27,26 +27,37 @@ export type Song = {
   pdf?: Blob
   audio?: Blob
   demo?: boolean
+  collection?: string
+  forces?: string
+  keywords?: string
+  also?: string[]
+  times?: string[]
 }
 export type Slot = { id: string; moment: string; songId: string; note: string }
 export type Mass = { id: string; name: string; date: string; slots: Slot[] }
 export type Library = { songs: Song[]; masses: Mass[]; selected: string; mass: string }
 export const moments = [
   'Entrada',
+  'Aspersió',
   'Acte penitencial',
   'Glòria',
   'Salm',
   'Al·leluia',
   'Abans de l’Evangeli',
+  'Després de l’Evangeli',
   'Credo',
   'Ofertori',
+  'Prefaci',
   'Sant',
   'Anamnesi',
+  'Doxologia',
   'Amén',
   'Pare nostre',
+  'Embolisme',
   'Anyell de Déu',
   'Comunió',
   'Acció de gràcies',
+  'Comiat',
   'Final',
   'Altres',
 ]
@@ -59,6 +70,8 @@ export const seasons = [
   'Pasqua',
   'Temps ordinari',
   'Solemnitats',
+  'Mare de Déu',
+  'Sants',
   'Casament',
   'Exèquies',
 ]
@@ -99,7 +112,21 @@ export function readScore(xml: string): Piece {
   const bpm = Math.round(Math.max(25, Math.min(240, tempo)))
   const lengths: number[] = [],
     events: (Tone & { bar: number; voice: string; start: boolean; stop: boolean })[] = []
-  d.querySelectorAll('score-partwise > part').forEach((part, pi) => {
+  const parts = Array.from(d.querySelectorAll('score-partwise > part'))
+  const names = new Map(
+    Array.from(
+      d.querySelectorAll('part-list > score-part'),
+      (item) => [item.id, val(item, 'part-name')] as const,
+    ),
+  )
+  // On a separate voice + two-staff keyboard score the hands belong to the keyboard.
+  const organ = parts.find(
+    (part) =>
+      /^(orgue|organ|piano)\b/i.test(names.get(part.id) || '') &&
+      part.querySelector('note > pitch') &&
+      Array.from(part.querySelectorAll('staves')).some((s) => s.textContent === '2'),
+  )
+  parts.forEach((part, pi) => {
     let div = 1
     part.querySelectorAll('measure').forEach((measure, bar) => {
       let t = 0,
@@ -121,14 +148,14 @@ export function readScore(xml: string): Piece {
             t += duration
           }
           const pitch = e.querySelector('pitch')
-          if (pitch && duration) {
+          if (pitch && duration && (!organ || part === organ)) {
             const midi =
               12 * (1 + Number(val(pitch, 'octave'))) +
               natural[letters.indexOf(val(pitch, 'step'))] +
               Number(val(pitch, 'alter'))
             if (!Number.isFinite(midi) || midi < 0 || midi > 127)
               throw Error('Altura fora del registre MIDI.')
-            const hand = Number(val(e, 'staff')) > 1 || pi > 0 ? 2 : 1
+            const hand = Number(val(e, 'staff')) > 1 || (!organ && pi > 0) ? 2 : 1
             events.push({
               bar,
               at: last,

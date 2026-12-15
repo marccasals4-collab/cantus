@@ -1,5 +1,6 @@
 import { unzipSync, zipSync, strFromU8, strToU8 } from 'fflate'
 import { blank, fromXML, readScore, type Library, type Song } from './music'
+import { validLabels } from './catalog'
 import { initial } from './examples'
 const db = new Promise<IDBDatabase>((ok, fail) => {
   const req = indexedDB.open('cantus:' + location.pathname.replace(/index\.html$/, ''), 1)
@@ -90,6 +91,7 @@ export async function restore(file: File): Promise<Library> {
   const strings = (...xs: unknown[]) => xs.every((x) => typeof x === 'string')
   data.songs.forEach((s: Song, i: number) => {
     if (
+      !validLabels(s) ||
       !strings(s.id, s.title, s.author, s.moment, s.season, s.ref, s.notes) ||
       !s.id ||
       ids.has(s.id) ||

@@ -22,6 +22,7 @@ import {
 } from 'lucide-react'
 import { type Library, type Song, moments, seasons, transpose } from './music'
 import { backup, download, load, parseFile, restore, save } from './store'
+import { readCollection } from './catalog'
 import { initial } from './examples'
 import { Reader } from './Reader'
 import { dossier } from './Score'
@@ -47,6 +48,8 @@ function App({ start, failed }: { start: Library; failed: boolean }) {
     [moment, pick] = useState('Tots els moments'),
     [season, seasonal] = useState('Tots els temps'),
     [fav, star] = useState(false)
+  const [collection, chooseCollection] = useState('Tots els grups')
+  const [forces, chooseForces] = useState('Totes les formacions')
   const [modal, open] = useState(''),
     [draft, edit] = useState<Song>(),
     [adding, add] = useState(false)
@@ -64,21 +67,50 @@ function App({ start, failed }: { start: Library; failed: boolean }) {
   const mass = masses.find((m) => m.id === data.mass) ?? masses[0]
   const entry = slot >= 0 ? mass?.slots[slot] : undefined
   const song = songs.find((s) => s.id === (entry?.songId || selected)) || songs[0]
+  const groups = [...new Set(songs.map((s) => s.collection).filter((v): v is string => !!v))]
+  const instruments = [...new Set(songs.map((s) => s.forces).filter((v): v is string => !!v))]
   const matches = songs.filter(
     (s) =>
       (!fav || s.favorite) &&
-      (moment === 'Tots els moments' || s.moment === moment) &&
-      (season === 'Tots els temps' || s.season === season) &&
-      normalize([s.title, s.ref, s.author, s.moment, s.season, s.notes].join(' ')).includes(
-        normalize(search),
-      ),
+      (moment === 'Tots els moments' || s.moment === moment || s.also?.includes(moment)) &&
+      (season === 'Tots els temps' || s.season === season || s.times?.includes(season)) &&
+      (collection === 'Tots els grups' || s.collection === collection) &&
+      (forces === 'Totes les formacions' || s.forces === forces) &&
+      (!search.trim() ||
+        normalize(
+          [
+            s.title,
+            s.ref,
+            s.author,
+            s.moment,
+            s.season,
+            s.notes,
+            s.forces,
+            s.collection,
+            s.keywords,
+            ...(s.also || []),
+            ...(s.times || []),
+          ].join(' '),
+        ).includes(normalize(search))),
   )
-  const filterActive = moment !== 'Tots els moments' || season !== 'Tots els temps'
+  const currentFilter =
+    moment !== 'Tots els moments'
+      ? moment
+      : season !== 'Tots els temps'
+        ? season
+        : collection !== 'Tots els grups'
+          ? collection
+          : forces !== 'Totes les formacions'
+            ? forces
+            : ''
+  const filterActive = !!currentFilter
   const clear = () => {
     query('')
     star(false)
     pick('Tots els moments')
     seasonal('Tots els temps')
+    chooseCollection('Tots els grups')
+    chooseForces('Totes les formacions')
   }
   function select(s: Song) {
     set({ ...data, selected: s.id })
@@ -171,21 +203,46 @@ function App({ start, failed }: { start: Library; failed: boolean }) {
     wait('Important els cants…')
     const list: Song[] = [],
       errors: string[] = []
-    for (const f of Array.from(input)) {
+    const inputs = Array.from(input)
+    const known = new Set(songs.map((s) => s.xml).filter((x): x is string => !!x))
+    let skipped = 0
+    const zipped = inputs.some((f) => /\.zip$/i.test(f.name))
+    for (const f of inputs) {
       try {
-        list.push(await parseFile(f))
+        if (/\.zip$/i.test(f.name)) {
+          const pack = await readCollection(f, known, wait)
+          for (const s of pack.list) {
+            list.push(s)
+            known.add(s.xml!)
+          }
+          skipped += pack.skipped
+        } else {
+          const s = await parseFile(f)
+          if (zipped && s.xml && known.has(s.xml)) {
+            skipped++
+            continue
+          }
+          list.push(s)
+          if (s.xml) known.add(s.xml)
+        }
       } catch (e) {
         errors.push(f.name + ' · ' + err(e))
       }
     }
     wait('')
-    if (list.length === 1 && !errors.length) showEdit(list[0], true)
+    if (!list.length && skipped && !errors.length) {
+      report('Aquestes partitures ja són al repertori. No s’ha modificat res.')
+      return
+    }
+    if (!zipped && list.length === 1 && !errors.length) showEdit(list[0], true)
     else if (list.length) {
       set({ ...data, songs: [...list, ...songs], selected: list[0].id })
       clear()
       close()
       toggle(innerWidth > 800)
-      notify(list.length + ' cants importats')
+      notify(
+        list.length + ' partitures importades' + (skipped ? ' · ' + skipped + ' de repetides omeses' : ''),
+      )
     }
     if (errors.length) {
       if (list.length) alert(errors.join('\n'))
@@ -237,7 +294,7 @@ function App({ start, failed }: { start: Library; failed: boolean }) {
       <div className="filters row">
         <button className={'btn pale grow' + (filterActive ? ' active' : '')} onClick={() => open('filter')}>
           <SlidersHorizontal />
-          <span>{filterActive ? (moment === 'Tots els moments' ? season : moment) : moment}</span>
+          <span>{currentFilter || moment}</span>
           <ChevronDown />
         </button>
         <Icon
@@ -252,7 +309,12 @@ function App({ start, failed }: { start: Library; failed: boolean }) {
       <div className="songs">
         {matches.map((s) => (
           <div key={s.id} className={'song row' + (song?.id === s.id ? ' selected' : '')}>
-            <button aria-pressed={song?.id === s.id} className="row grow item" onClick={() => select(s)}>
+            <button
+              title={s.title}
+              aria-pressed={song?.id === s.id}
+              className="row grow item"
+              onClick={() => select(s)}
+            >
               <Cover i={s.art} />
               <div className="truncate">
                 <strong>{s.title}</strong>
@@ -416,6 +478,28 @@ function App({ start, failed }: { start: Library; failed: boolean }) {
               list={['Tots els temps', ...seasons]}
             />
           </label>
+          {groups.length > 0 && (
+            <label>
+              Grup del repertori
+              <Select
+                label="Grup del repertori"
+                value={collection}
+                onChange={chooseCollection}
+                list={['Tots els grups', ...groups]}
+              />
+            </label>
+          )}
+          {instruments.length > 0 && (
+            <label>
+              Formació
+              <Select
+                label="Formació"
+                value={forces}
+                onChange={chooseForces}
+                list={['Totes les formacions', ...instruments]}
+              />
+            </label>
+          )}
           <button className="btn primary" onClick={close}>
             Mostra els resultats ({matches.length})
           </button>
@@ -442,12 +526,12 @@ function App({ start, failed }: { start: Library; failed: boolean }) {
           >
             <Upload />
             <strong>Tria els fitxers o arrossega’ls aquí</strong>
-            <small>MusicXML, XML, MXL, PDF o àudio</small>
+            <small>ZIP de partitures, MusicXML, XML, MXL, PDF o àudio</small>
             <input
               aria-label="Tria els fitxers"
               type="file"
               multiple
-              accept=".musicxml,.xml,.mxl,.pdf,.mp3,.ogg,.wav,.aac,.m4a,.flac"
+              accept=".zip,.musicxml,.xml,.mxl,.pdf,.mp3,.ogg,.wav,.aac,.m4a,.flac"
               onChange={(e) => {
                 importFiles(e.target.files)
                 e.target.value = ''
@@ -456,8 +540,8 @@ function App({ start, failed }: { start: Library; failed: boolean }) {
           </label>
           {importErr && <p role="alert">{importErr}</p>}
           <p>
-            Tria MusicXML per transposar i assajar per mans. Els PDF es poden llegir i imprimir. Pots vincular
-            una gravació a cada cant des de les seves opcions.
+            Pots importar un ZIP de MusicXML sense descomprimir-lo. Es conserven els cants i les misses
+            actuals i s’ometen les partitures idèntiques. Tria MusicXML per transposar i assajar per mans.
           </p>
         </Modal>
       )}
@@ -515,6 +599,19 @@ function App({ start, failed }: { start: Library; failed: boolean }) {
                 />
               </label>
             </div>
+            {(draft.collection || draft.forces) && (
+              <small>
+                {[
+                  draft.collection,
+                  draft.forces,
+                  draft.keywords,
+                  ...(draft.also || []),
+                  ...(draft.times || []),
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </small>
+            )}
             <label>
               Notes o lletra
               <textarea
