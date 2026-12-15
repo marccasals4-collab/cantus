@@ -27,7 +27,8 @@ import { barAt, keyLabel, readScore, type Song } from './music'
 import { Score } from './Score'
 import { Icon, Modal, Step, Select } from './ui'
 import { clock, usePlayer, type Hands, type Sound } from './audio'
-export const sounds: Sound[] = ['Orgue suau', 'Orgue ple', 'Piano']
+import { organVoices } from './organ'
+export const sounds: Sound[] = [...organVoices, 'Piano']
 function Track({ audio }: { audio: Blob }) {
   const [src, set] = useState('')
   useEffect(() => {
@@ -272,6 +273,7 @@ export function Reader({
           </div>
         </>
       )}
+      {player.loading && <div role="status" className="toast">Carregant l’orgue de tubs…</div>}
       <div className="sheetScroll" ref={scroll}>
         {perform && sequence?.note && <div className="cue">{sequence.note}</div>}
         <section className="paper">
@@ -407,6 +409,7 @@ export function Reader({
                   onChange={(x) => setSound(x as Sound)}
                 />
               </label>
+              {sound !== 'Piano' && <small>{sound === 'Orgue litúrgic' ? 'Orgue de tubs amb la melodia destacada i els acords més suaus.' : sound === 'Orgue suau' ? 'Registre dolç per a salms i acompanyament del cant.' : 'Registre brillant per a entrades i finals solemnes.'}</small>}
             </>
           )}
           {panel === 'Volum' && (

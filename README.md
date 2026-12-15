@@ -19,10 +19,18 @@ Els fitxers i les misses viuen a IndexedDB del navegador. La tonalitat i el temp
 ## Abast musical
 
 - MusicXML de tipus score-partwise. La primera part i el seu primer pentagrama es tracten com la mà dreta. Els altres pentagrames o parts es tracten com l’esquerra. Es recomana exportar amb dues claus d’orgue o piano, en so real i sense pedal.
-- Síntesi local per Web Audio, amb tempo constant en negres per minut. Els registres són aproximacions sintetitzades. No hi ha connexió MIDI amb instruments externs. La reproducció recorre els compassos en ordre escrit. Per a salts, caselles, da capo o canvis de tempo, prepara una versió desplegada o fes servir la repetició manual. No interpreta ornaments, dinàmiques o articulacions complexes.
+- Reproducció local amb Web Audio i tempo constant en negres per minut. L’orgue utilitza mostres estèreo de tubs i el piano és sintetitzat. No hi ha connexió MIDI amb instruments externs. La reproducció recorre els compassos en ordre escrit. Per a salts, caselles, da capo o canvis de tempo, prepara una versió desplegada o fes servir la repetició manual. No interpreta ornaments, dinàmiques o articulacions complexes.
 - La transposició cobreix armadures tonals, notes i símbols d’acord MusicXML. Els acords escrits com a text lliure i el contingut d’un PDF no es transposen. Comprova sempre els arranjaments amb canvis d’armadura, veus o notació especial abans de la celebració.
 - El PDF és de lectura i impressió. L’àudio usa el reproductor del navegador, independent de la partitura. Les peces de demostració són exercicis propis, sense correspondència amb números del cantoral.
 - Per limitar el consum de memòria, el visor admet fins a 60 pàgines de PDF, 30.000 notes i 20 MB de MusicXML per partitura. Divideix els reculls extensos.
+
+## Orgue de tubs
+
+A **Mans i instrument** pots triar l’**Orgue litúrgic**, que combina els dos registres i dona més presència a la melodia, l’**Orgue suau** per al cant recollit o l’**Orgue ple** per a les parts solemnes. La tria també s’aplica a les progressions harmòniques.
+
+Les 42 mostres estèreo provenen de [VCSL Pipe Organ](https://github.com/sgossner/VCSL/tree/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Aerophones/Edge-blown%20Aerophones/Pipe%20Organ), enregistrat per Simon Dalzell (Ivy Audio) i distribuït per Versilian Studios sota [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Els bancs parteixen de les carpetes Quiet i Loud del manual. Els fitxers es distribueixen amb Cantus per poder tocar sense connexió.
+
+Cada MP3 conté set mostres de 3,5 segons amb l’atac original, el nivell ajustat i una fusió gradual de la zona de sosteniment. Les notes arrel van del MIDI 36 al 96 en salts de tres semitons. El bucle comença a 1,12 s de cada mostra i acaba al punt indicat a loops.json en fotogrames a 44,1 kHz. La reverberació s’afegeix en reproduir.
 
 ## Desenvolupament
 
