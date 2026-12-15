@@ -1,2 +1,43 @@
-# cantus
-Cançoner litúrgic interactiu i assistent musical per a organistes
+# Cantus
+
+Cançoner litúrgic interactiu i assistent musical per a organistes. Aplicació web progressiva en català, per a ordinador, tauleta i mòbil.
+
+## Començar
+
+1. Obre el **Cançoner**. Hi ha vuit peces de demostració originals. Per afegir repertori, prem **Importa partitures** o el signe **+**. A la pantalla petita, obre primer el panell de repertori amb la icona de l’esquerra.
+2. Tria un fitxer MusicXML, XML o MXL per assajar. També es poden importar PDF i enregistraments. A **Opcions del cant** (···) pots editar autor, referència MD, moment litúrgic, temps, lletra o indicacions, vincular àudio i baixar el MusicXML en la tonalitat de treball.
+3. Prem **Reprodueix** o toca una nota per situar el cursor. Les fletxes mouen un compàs i l’espai inicia o pausa la reproducció quan el focus és a la pàgina. El control de mans permet triar un registre d’orgue o piano. Per practicar un fragment, obre la repetició, selecciona el primer i l’últim compàs i activa-la. El nom de la tonalitat restaura l’original.
+4. A **Misses**, crea una celebració i afegeix els cants. Pots moure’ls, repetir-los i anotar les estrofes. **Dossier PDF** obre el diàleg d’impressió. Tria A4, desactiva les capçaleres del navegador i escull Desar en PDF. En **Mode missa**, passa de cant amb les fletxes i de pàgina amb Av Pàg i Re Pàg. La pantalla completa i el bloqueig del repòs depenen del navegador.
+5. A **Progressions**, tria una cadència o un enllaç, la tònica, el mode i el tempo. Selecciona els acords per veure la posició de les notes al teclat.
+
+## Instal·lació i dades
+
+Obre el web amb connexió fins que indiqui **Disponible sense connexió**. A Chrome o Edge, instal·la l’aplicació des de la barra d’adreces o el menú. A iPhone o iPad, obre el web a Safari i fes servir Compartir i Afegir a la pantalla d’inici. Per rebre una actualització, tanca les pestanyes de Cantus i torna a obrir l’aplicació amb connexió.
+
+Els fitxers i les misses viuen a IndexedDB del navegador. La tonalitat i el tempo es desen per cant i són comuns a totes les misses que l’utilitzen. No hi ha comptes, seguiment ni sincronització al núvol. A **Configuració** pots baixar una còpia ZIP amb totes les dades. Desar-la fora del navegador és especialment important abans de canviar de dispositiu, canviar d’URL o esborrar dades. La restauració substitueix el contingut local després de confirmar-ho. No pugis còpies privades a aquest repositori públic.
+
+## Abast musical
+
+- MusicXML de tipus score-partwise. La primera part i el seu primer pentagrama es tracten com la mà dreta. Els altres pentagrames o parts es tracten com l’esquerra. Es recomana exportar amb dues claus d’orgue o piano, en so real i sense pedal.
+- Síntesi local per Web Audio, amb tempo constant en negres per minut. Els registres són aproximacions sintetitzades. No hi ha connexió MIDI amb instruments externs. La reproducció recorre els compassos en ordre escrit. Per a salts, caselles, da capo o canvis de tempo, prepara una versió desplegada o fes servir la repetició manual. No interpreta ornaments, dinàmiques o articulacions complexes.
+- La transposició cobreix armadures tonals, notes i símbols d’acord MusicXML. Els acords escrits com a text lliure i el contingut d’un PDF no es transposen. Comprova sempre els arranjaments amb canvis d’armadura, veus o notació especial abans de la celebració.
+- El PDF és de lectura i impressió. L’àudio usa el reproductor del navegador, independent de la partitura. Les peces de demostració són exercicis propis, sense correspondència amb números del cantoral.
+- Per limitar el consum de memòria, el visor admet fins a 60 pàgines de PDF, 30.000 notes i 20 MB de MusicXML per partitura. Divideix els reculls extensos.
+
+## Desenvolupament
+
+Amb Node.js 24 i npm, executa les ordres següents.
+
+```sh
+npm ci
+npm test
+npm run dev
+```
+
+Per comprovar la PWA de producció, executa `npm run build` i després `npm run preview`. La carpeta `dist` conté els fitxers estàtics, les icones i el service worker amb els recursos versionats. Serveix-la per HTTPS o a localhost. `npm run portable` genera una còpia independent en un sol fitxer HTML per provar-la a l’ordinador. Les dades d’aquest fitxer estan separades de les del web.
+
+## Publicació
+
+A **Settings → Pages → Build and deployment**, tria **GitHub Actions** com a origen. El flux de publicació de la branca main comprova el projecte amb Node 24, compila i publica només el contingut de dist. També es pot llançar manualment des d’Actions.
+
+React i TypeScript per a la interfície, OpenSheetMusicDisplay per a la notació, PDF.js per als documents, fflate per als fitxers comprimits, Lucide per a les icones, Inter i Source Serif 4 per a la tipografia. Els recursos s’inclouen a la compilació.

@@ -1,0 +1,727 @@
+import { useEffect, useRef, useState } from 'react'
+import { createRoot } from 'react-dom/client'
+import {
+  BookOpen,
+  CalendarDays,
+  Check,
+  ChevronDown,
+  CloudCheck,
+  Download,
+  HardDrive,
+  Heart,
+  Music2,
+  Printer,
+  Piano,
+  Plus,
+  Search,
+  Settings,
+  SlidersHorizontal,
+  Trash2,
+  Upload,
+  X,
+} from 'lucide-react'
+import { type Library, type Song, moments, seasons, transpose } from './music'
+import { backup, download, load, parseFile, restore, save } from './store'
+import { initial } from './examples'
+import { Reader } from './Reader'
+import { dossier } from './Score'
+import { Cover, Icon, Logo, Modal, Select } from './ui'
+import { Planner, Progressions, MassForm, makeSlot, dateOf } from './Sections'
+import type { Sound } from './audio'
+import './style.css'
+
+const normalize = (s: string) =>
+  s
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]/g, '')
+const tabs = ['Cançoner', 'Misses', 'Progressions'],
+  icons = [BookOpen, CalendarDays, Piano]
+const err = (e: unknown) => (e instanceof Error ? e.message : 'S’ha produït un error.')
+function App({ start, failed }: { start: Library; failed: boolean }) {
+  const [data, set] = useState(start),
+    [tab, go] = useState(0),
+    [side, toggle] = useState(() => innerWidth > 800)
+  const [search, query] = useState(''),
+    [moment, pick] = useState('Tots els moments'),
+    [season, seasonal] = useState('Tots els temps'),
+    [fav, star] = useState(false)
+  const [modal, open] = useState(''),
+    [draft, edit] = useState<Song>(),
+    [adding, add] = useState(false)
+  const [perform, focus] = useState(false),
+    [slot, index] = useState(-1),
+    [sound, setSound] = useState<Sound>('Orgue suau')
+  const [notice, notify] = useState(''),
+    [busy, wait] = useState(''),
+    [error, fail] = useState(failed)
+  const [offline, ready] = useState(false),
+    [install, prompt] = useState<any>(null)
+  const restoreInput = useRef<HTMLInputElement>(null)
+  const [importErr, report] = useState('')
+  const { songs, masses, selected } = data
+  const mass = masses.find((m) => m.id === data.mass) ?? masses[0]
+  const entry = slot >= 0 ? mass?.slots[slot] : undefined
+  const song = songs.find((s) => s.id === (entry?.songId || selected)) || songs[0]
+  const matches = songs.filter(
+    (s) =>
+      (!fav || s.favorite) &&
+      (moment === 'Tots els moments' || s.moment === moment) &&
+      (season === 'Tots els temps' || s.season === season) &&
+      normalize([s.title, s.ref, s.author, s.moment, s.season, s.notes].join(' ')).includes(
+        normalize(search),
+      ),
+  )
+  const filterActive = moment !== 'Tots els moments' || season !== 'Tots els temps'
+  const clear = () => {
+    query('')
+    star(false)
+    pick('Tots els moments')
+    seasonal('Tots els temps')
+  }
+  function select(s: Song) {
+    set({ ...data, selected: s.id })
+    if (innerWidth <= 800) toggle(false)
+  }
+  function change(s: Song) {
+    set({ ...data, songs: songs.map((x) => (s.id === x.id ? s : x)) })
+  }
+  function close() {
+    open('')
+    report('')
+  }
+  function showEdit(s: Song, newSong = false) {
+    edit(s)
+    add(newSong)
+    open('edit')
+  }
+  useEffect(() => {
+    if (!failed)
+      save(data)
+        .then(() => fail(false))
+        .catch(() => fail(true))
+  }, [data])
+  useEffect(() => {
+    if (import.meta.env.PROD && location.protocol !== 'file:' && 'serviceWorker' in navigator) {
+      navigator.serviceWorker
+        .register('./sw.js')
+        .then(() => navigator.serviceWorker.ready)
+        .then(() => ready(true))
+        .catch(() => ready(false))
+    }
+    const before = (e: Event) => {
+      e.preventDefault()
+      prompt(e)
+    }
+    window.addEventListener('beforeinstallprompt', before)
+    return () => window.removeEventListener('beforeinstallprompt', before)
+  }, [])
+  useEffect(() => {
+    const timer = setTimeout(() => notify(''), 3800)
+    return () => clearTimeout(timer)
+  }, [notice])
+  useEffect(() => {
+    notify('')
+  }, [tab])
+  useEffect(() => {
+    if (!perform) return
+    let lock: WakeLockSentinel | undefined,
+      done = false
+    async function wake() {
+      try {
+        lock = await navigator.wakeLock?.request('screen')
+        if (done) lock?.release()
+      } catch {}
+    }
+    const visible = () => {
+      if (!document.hidden) wake()
+    }
+    wake()
+    document.addEventListener('visibilitychange', visible)
+    return () => {
+      done = true
+      lock?.release()
+      document.removeEventListener('visibilitychange', visible)
+    }
+  }, [perform])
+  function performAt(n: number) {
+    index(n)
+    focus(true)
+    document.documentElement.requestFullscreen?.().catch(() => {})
+  }
+  function exit() {
+    focus(false)
+    index(-1)
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {})
+  }
+  async function run(label: string, action: () => Promise<void>) {
+    wait(label)
+    try {
+      await action()
+    } catch (e) {
+      alert('No s’ha pogut completar l’operació. ' + err(e))
+    } finally {
+      wait('')
+    }
+  }
+  async function importFiles(input: FileList | null) {
+    if (!input?.length) return
+    report('')
+    wait('Important els cants…')
+    const list: Song[] = [],
+      errors: string[] = []
+    for (const f of Array.from(input)) {
+      try {
+        list.push(await parseFile(f))
+      } catch (e) {
+        errors.push(f.name + ' · ' + err(e))
+      }
+    }
+    wait('')
+    if (list.length === 1 && !errors.length) showEdit(list[0], true)
+    else if (list.length) {
+      set({ ...data, songs: [...list, ...songs], selected: list[0].id })
+      clear()
+      close()
+      toggle(innerWidth > 800)
+      notify(list.length + ' cants importats')
+    }
+    if (errors.length) {
+      if (list.length) alert(errors.join('\n'))
+      else report(errors.join('\n'))
+    }
+  }
+  function removeSong() {
+    const count = masses.filter((m) => m.slots.some((x) => x.songId === song.id)).length
+    if (
+      !confirm(
+        'Vols eliminar «' +
+          song.title +
+          '»?' +
+          (count ? ' També es traurà de ' + count + ' celebracions.' : ''),
+      )
+    )
+      return
+    const next = songs.filter((s) => s.id !== song.id)
+    set({
+      ...data,
+      songs: next,
+      selected: next[0]?.id || '',
+      masses: masses.map((m) => ({ ...m, slots: m.slots.filter((x) => x.songId !== song.id) })),
+    })
+    close()
+  }
+  const sidebar = (
+    <aside className={'sidebar' + (side ? ' visible' : '')}>
+      <div className="sidehead row">
+        <h2>Repertori</h2>
+        <span className="count">{songs.length}</span>
+        <div className="grow" />
+        <Icon title="Importa un cant" className="primary" onClick={() => open('import')}>
+          <Plus />
+        </Icon>
+        <Icon title="Tanca el repertori" className="mobile" onClick={() => toggle(false)}>
+          <X />
+        </Icon>
+      </div>
+      <div className="search row">
+        <Search />
+        <input placeholder="Cerca un cant…" value={search} onChange={(e) => query(e.target.value)} />
+        {search && (
+          <Icon title="Esborra la cerca" onClick={() => query('')}>
+            <X />
+          </Icon>
+        )}
+      </div>
+      <div className="filters row">
+        <button className={'btn pale grow' + (filterActive ? ' active' : '')} onClick={() => open('filter')}>
+          <SlidersHorizontal />
+          <span>{filterActive ? (moment === 'Tots els moments' ? season : moment) : moment}</span>
+          <ChevronDown />
+        </button>
+        <Icon
+          title="Preferits"
+          className={'pale' + (fav ? ' active' : '')}
+          aria-pressed={fav}
+          onClick={() => star(!fav)}
+        >
+          <Heart fill={fav ? 'currentColor' : 'none'} />
+        </Icon>
+      </div>
+      <div className="songs">
+        {matches.map((s) => (
+          <div key={s.id} className={'song row' + (song?.id === s.id ? ' selected' : '')}>
+            <button aria-pressed={song?.id === s.id} className="row grow item" onClick={() => select(s)}>
+              <Cover i={s.art} />
+              <div className="truncate">
+                <strong>{s.title}</strong>
+                <small>
+                  {s.moment}
+                  {s.ref ? ' · ' + s.ref : s.pdf ? ' · PDF' : !s.xml ? ' · Àudio' : ''}
+                </small>
+              </div>
+            </button>
+            <Icon
+              className={s.favorite ? 'liked' : ''}
+              title={(s.favorite ? 'Treu dels preferits' : 'Fes preferit') + ' · ' + s.title}
+              onClick={() => change({ ...s, favorite: !s.favorite })}
+            >
+              <Heart fill={s.favorite ? 'currentColor' : 'none'} />
+            </Icon>
+          </div>
+        ))}
+        {!matches.length && (
+          <div className="empty">
+            <Music2 />
+            <p>{songs.length ? 'Cap cant coincideix amb la cerca.' : 'El repertori és buit.'}</p>
+            {!!songs.length && (
+              <button className="btn pale" onClick={clear}>
+                Neteja els filtres
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+      <button className="import" onClick={() => open('import')}>
+        <Upload />
+        Importa partitures
+      </button>
+    </aside>
+  )
+  return (
+    <div className="app">
+      {!perform && (
+        <header>
+          <button className="brand row" onClick={() => go(0)}>
+            <Logo />
+            Cantus
+          </button>
+          <nav>
+            {tabs.map((name, i) => {
+              const I = icons[i]
+              return (
+                <button key={i} className={tab === i ? 'chosen' : ''} onClick={() => go(i)}>
+                  <I />
+                  {name}
+                </button>
+              )
+            })}
+          </nav>
+          <div className="row topTools">
+            <button
+              className="online row"
+              title="Emmagatzematge al dispositiu"
+              onClick={() => open('settings')}
+            >
+              {offline ? <CloudCheck /> : <HardDrive />}
+              <span>{offline ? 'Disponible sense connexió' : 'En aquest dispositiu'}</span>
+            </button>
+            <Icon title="Configuració" onClick={() => open('settings')}>
+              <Settings />
+            </Icon>
+          </div>
+        </header>
+      )}
+      {error && (
+        <div className="warning">
+          No s’han pogut desar els canvis al navegador. Fes una còpia de seguretat abans de sortir.
+        </div>
+      )}
+      {(tab === 0 || perform) && (
+        <div className="desk">
+          {!perform && (
+            <>
+              {side && (
+                <button className="scrim" aria-label="Amaga la llista" onClick={() => toggle(false)} />
+              )}
+              {sidebar}
+            </>
+          )}
+          {song ? (
+            <Reader
+              key={song.id + '-' + slot + '-' + perform}
+              song={song}
+              change={change}
+              edit={() => showEdit(song)}
+              add={() => open(masses.length ? 'add' : 'new')}
+              print={(chords) =>
+                run('Preparant la impressió…', () =>
+                  dossier(song.title, [{ song, moment: song.moment, note: song.notes }], chords),
+                )
+              }
+              perform={perform}
+              focus={() => (perform ? exit() : performAt(-1))}
+              side={side}
+              toggleSide={() => toggle(!side)}
+              sound={sound}
+              setSound={setSound}
+              sequence={
+                entry
+                  ? {
+                      title: slot + 1 + ' / ' + mass.slots.length + ' · ' + entry.moment,
+                      subtitle: mass.name,
+                      note: entry.note,
+                      move: (n) => index(Math.max(0, Math.min(mass.slots.length - 1, slot + n))),
+                      prev: slot > 0,
+                      next: slot < mass.slots.length - 1,
+                    }
+                  : undefined
+              }
+            />
+          ) : (
+            <div className="empty grow">
+              <BookOpen />
+              <h2>El teu cançoner</h2>
+              <button className="btn primary" onClick={() => open('import')}>
+                Importa un cant
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+      {!perform && tab === 1 && (
+        <Planner
+          data={data}
+          set={set}
+          start={performAt}
+          print={() =>
+            run('Preparant el dossier…', () =>
+              dossier(
+                mass.name + ' · ' + dateOf(mass.date),
+                mass.slots.map((x) => ({ ...x, song: songs.find((s) => s.id === x.songId)! })),
+              ),
+            )
+          }
+        />
+      )}
+      {tab === 2 && <Progressions sound={sound} setSound={setSound} />}
+      {modal === 'filter' && (
+        <Modal title="Filtra el repertori" onClose={close}>
+          <label>
+            Moment de la missa
+            <Select
+              label="Moment de la missa"
+              value={moment}
+              onChange={pick}
+              list={['Tots els moments', ...moments]}
+            />
+          </label>
+          <label>
+            Temps litúrgic o celebració
+            <Select
+              label="Temps litúrgic"
+              value={season}
+              onChange={seasonal}
+              list={['Tots els temps', ...seasons]}
+            />
+          </label>
+          <button className="btn primary" onClick={close}>
+            Mostra els resultats ({matches.length})
+          </button>
+          <button
+            className="btn"
+            onClick={() => {
+              clear()
+              close()
+            }}
+          >
+            Neteja els filtres
+          </button>
+        </Modal>
+      )}
+      {modal === 'import' && (
+        <Modal title="Importa al repertori" onClose={close}>
+          <label
+            className="drop"
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={(e) => {
+              e.preventDefault()
+              importFiles(e.dataTransfer.files)
+            }}
+          >
+            <Upload />
+            <strong>Tria els fitxers o arrossega’ls aquí</strong>
+            <small>MusicXML, XML, MXL, PDF o àudio</small>
+            <input
+              aria-label="Tria els fitxers"
+              type="file"
+              multiple
+              accept=".musicxml,.xml,.mxl,.pdf,.mp3,.ogg,.wav,.aac,.m4a,.flac"
+              onChange={(e) => {
+                importFiles(e.target.files)
+                e.target.value = ''
+              }}
+            />
+          </label>
+          {importErr && <p role="alert">{importErr}</p>}
+          <p>
+            Tria MusicXML per transposar i assajar per mans. Els PDF es poden llegir i imprimir. Pots vincular
+            una gravació a cada cant des de les seves opcions.
+          </p>
+        </Modal>
+      )}
+      {modal === 'edit' && draft && (
+        <Modal title={adding ? 'Nou cant' : 'Opcions del cant'} onClose={close}>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault()
+              if (!draft.title.trim()) return
+              if (adding) {
+                set({ ...data, songs: [draft, ...songs], selected: draft.id })
+                clear()
+                toggle(innerWidth > 800)
+              } else change(draft)
+              close()
+            }}
+          >
+            <label>
+              Títol
+              <input
+                required
+                value={draft.title}
+                onChange={(e) => edit({ ...draft, title: e.target.value })}
+              />
+            </label>
+            <div className="fields">
+              <label>
+                Autor o font
+                <input value={draft.author} onChange={(e) => edit({ ...draft, author: e.target.value })} />
+              </label>
+              <label>
+                Referència
+                <input
+                  placeholder="MD 123"
+                  value={draft.ref}
+                  onChange={(e) => edit({ ...draft, ref: e.target.value })}
+                />
+              </label>
+              <label>
+                Moment
+                <Select
+                  label="Moment"
+                  list={moments}
+                  value={draft.moment}
+                  onChange={(moment) => edit({ ...draft, moment })}
+                />
+              </label>
+              <label>
+                Temps o celebració
+                <Select
+                  label="Temps"
+                  list={seasons}
+                  value={draft.season}
+                  onChange={(season) => edit({ ...draft, season })}
+                />
+              </label>
+            </div>
+            <label>
+              Notes o lletra
+              <textarea
+                rows={2}
+                value={draft.notes}
+                onChange={(e) => edit({ ...draft, notes: e.target.value })}
+              />
+            </label>
+            {(draft.xml || draft.pdf) && (
+              <label>
+                Enregistrament {draft.audio ? '· adjuntat' : ''}
+                <input
+                  type="file"
+                  accept="audio/*"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0]
+                    if (f && f.size < 80e6) edit({ ...draft, audio: f })
+                    else if (f) alert('L’àudio ha de ser inferior a 80 MB.')
+                  }}
+                />
+              </label>
+            )}
+            <button disabled={!draft.title.trim()} className="btn primary">
+              {adding ? 'Afegeix al repertori' : 'Desa els canvis'}
+            </button>
+          </form>
+          {!adding && (
+            <div className="row downloads">
+              {(song.xml || song.pdf) && (
+                <Icon
+                  title="Imprimeix el cant"
+                  onClick={() => {
+                    close()
+                    run('Preparant la impressió…', () =>
+                      dossier(song.title, [{ song, moment: song.moment, note: song.notes }]),
+                    )
+                  }}
+                >
+                  <Printer />
+                </Icon>
+              )}
+              {song.xml && (
+                <button
+                  className="btn pale"
+                  onClick={() =>
+                    download(
+                      new Blob([transpose(song.xml!, song.shift)], {
+                        type: 'application/vnd.recordare.musicxml+xml',
+                      }),
+                      song.title + '.musicxml',
+                    )
+                  }
+                >
+                  <Download />
+                  MusicXML
+                </button>
+              )}
+              {song.pdf && (
+                <button className="btn pale" onClick={() => download(song.pdf!, song.title + '.pdf')}>
+                  <Download />
+                  PDF
+                </button>
+              )}
+              {song.audio && (
+                <button
+                  className="btn pale"
+                  onClick={() =>
+                    download(
+                      song.audio!,
+                      song.audio instanceof File ? song.audio.name : song.title + '.audio',
+                    )
+                  }
+                >
+                  <Download />
+                  Àudio
+                </button>
+              )}
+              <Icon title="Elimina el cant" className="danger" onClick={removeSong}>
+                <Trash2 />
+              </Icon>
+            </div>
+          )}
+          {draft.demo && (
+            <small>Peça de mostra original de Cantus per practicar, sense referència al Cantoral MD.</small>
+          )}
+        </Modal>
+      )}
+      {modal === 'add' && (
+        <Modal title="Afegeix a missa" onClose={close}>
+          {masses.map((m) => (
+            <button
+              className="plan pale"
+              key={m.id}
+              onClick={() => {
+                set({
+                  ...data,
+                  mass: m.id,
+                  masses: masses.map((x) => (m === x ? { ...m, slots: [...m.slots, makeSlot(song)] } : x)),
+                })
+                notify('Cant afegit a «' + m.name + '»')
+                close()
+              }}
+            >
+              <strong>{m.name}</strong>
+              <small>{dateOf(m.date)}</small>
+            </button>
+          ))}
+          <button className="btn primary" onClick={() => open('new')}>
+            <Plus />
+            Nova missa
+          </button>
+        </Modal>
+      )}
+      {modal === 'new' && (
+        <MassForm
+          song={song}
+          cancel={close}
+          submit={(m) => {
+            set({ ...data, mass: m.id, masses: [m, ...masses] })
+            notify('Missa creada amb el primer cant')
+            close()
+          }}
+        />
+      )}
+      {modal === 'settings' && (
+        <Modal title="Configuració" onClose={close}>
+          <h3>Repertori local</h3>
+          <p>
+            Els cants i les misses es desen en aquest navegador. Fes una còpia abans d’esborrar les dades o
+            per traslladar-les a un altre dispositiu.
+          </p>
+          <button className="btn primary" onClick={() => run('Creant la còpia…', () => backup(data))}>
+            <Download />
+            Desa una còpia ZIP
+          </button>
+          <button className="btn pale" onClick={() => restoreInput.current?.click()}>
+            <Upload />
+            Restaura una còpia
+          </button>
+          <input
+            hidden
+            ref={restoreInput}
+            type="file"
+            accept=".zip"
+            onChange={(e) => {
+              const file = e.target.files?.[0]
+              if (!file) return
+              run('Comprovant la còpia…', async () => {
+                const copy = await restore(file)
+                if (
+                  confirm(
+                    'Vols substituir tot el repertori actual per ' +
+                      copy.songs.length +
+                      ' cants i ' +
+                      copy.masses.length +
+                      ' misses?',
+                  )
+                ) {
+                  set(copy)
+                  go(0)
+                  clear()
+                  close()
+                  notify('Còpia restaurada')
+                }
+              })
+              e.target.value = ''
+            }}
+          />
+          <h3>Instal·lació</h3>
+          <p>
+            {location.protocol === 'file:'
+              ? 'Versió portable. Desa una còpia ZIP per traslladar les dades al web de Cantus.'
+              : offline
+                ? 'Cantus ja funciona sense connexió.'
+                : 'Obre Cantus amb connexió i espera que es desin els recursos.'}{' '}
+            {location.protocol !== 'file:' &&
+              'Al navegador, tria «Instal·la l’aplicació» o «Afegeix a la pantalla d’inici».'}
+          </p>
+          {install && (
+            <button
+              className="btn pale"
+              onClick={() => {
+                install.prompt()
+                prompt(null)
+              }}
+            >
+              Instal·la Cantus
+            </button>
+          )}
+          <h3>Dreceres</h3>
+          <p>
+            Fes clic a la partitura per saltar a una nota. L’espai inicia o pausa l’assaig. Les fletxes
+            canvien de compàs o de cant durant la missa. Esc surt del mode missa.
+          </p>
+        </Modal>
+      )}
+      {notice && (
+        <div className="toast" role="status">
+          <Check />
+          {notice}
+        </div>
+      )}
+      {busy && <div className="busy">{busy}</div>}
+    </div>
+  )
+}
+const root = createRoot(document.getElementById('root')!)
+load()
+  .then((data) => root.render(<App start={data} failed={false} />))
+  .catch(() => root.render(<App start={initial()} failed />))
