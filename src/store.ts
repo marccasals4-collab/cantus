@@ -1,27 +1,18 @@
 import { unzipSync, zipSync, strFromU8, strToU8 } from 'fflate'
 import { blank, fromXML, readScore, type Library, type Song } from './music'
 import { validLabels } from './catalog'
-import { initial } from './examples'
-const db = new Promise<IDBDatabase>((ok, fail) => {
-  const req = indexedDB.open('cantus:' + location.pathname.replace(/index\.html$/, ''), 1)
-  req.onupgradeneeded = () => req.result.createObjectStore('library')
-  req.onsuccess = () => ok(req.result)
-  req.onerror = () => fail(req.error)
-})
-export async function load(): Promise<Library> {
-  const base = await db
-  return new Promise((ok, fail) => {
-    const req = base.transaction('library').objectStore('library').get('data')
-    req.onsuccess = () => ok(req.result || initial())
+export async function previousLibrary(): Promise<Library | undefined> {
+  const base = await new Promise<IDBDatabase>((ok, fail) => {
+    const req = indexedDB.open('cantus:' + location.pathname.replace(/index\.html$/, ''), 1)
+    req.onupgradeneeded = () => req.result.createObjectStore('library')
+    req.onsuccess = () => ok(req.result)
     req.onerror = () => fail(req.error)
   })
-}
-export async function save(data: Library) {
-  const tx = (await db).transaction('library', 'readwrite')
-  tx.objectStore('library').put(data, 'data')
-  return new Promise<void>((ok, fail) => {
-    tx.oncomplete = () => ok()
-    tx.onabort = () => fail(tx.error)
+  return new Promise((ok, fail) => {
+    const req = base.transaction('library').objectStore('library').get('data')
+    req.onsuccess = () => ok(req.result)
+    req.onerror = () => fail(req.error)
+    base.close()
   })
 }
 export function download(data: Blob, name: string) {
@@ -65,7 +56,7 @@ export async function parseFile(file: File) {
   else throw Error('Cal un MusicXML, MXL, PDF o àudio compatible.')
   return fromXML(xml, title)
 }
-export async function backup(data: Library) {
+export async function archive(data: Library) {
   const files: Record<string, Uint8Array> = {},
     songs = []
   for (const [i, s] of data.songs.entries()) {
@@ -75,12 +66,12 @@ export async function backup(data: Library) {
     songs.push({ ...entry, pdf: !!pdf, audio: audio?.type || (audio ? 'audio/mpeg' : '') })
   }
   files['cantus.json'] = strToU8(JSON.stringify({ ...data, songs, version: 1 }))
-  download(
-    new Blob([zipSync(files, { level: 1 }) as BlobPart], { type: 'application/zip' }),
-    'Cantus-' + new Date().toISOString().slice(0, 10) + '.zip',
-  )
+  return new Blob([zipSync(files, { level: 3 }) as BlobPart], { type: 'application/zip' })
 }
-export async function restore(file: File): Promise<Library> {
+export async function backup(data: Library) {
+  download(await archive(data), 'Cantus-' + new Date().toISOString().slice(0, 10) + '.zip')
+}
+export async function restore(file: Blob): Promise<Library> {
   const f = unpack(new Uint8Array(await file.arrayBuffer()), 500e6)
   const data = JSON.parse(strFromU8(f['cantus.json']))
   const bad = () => {

@@ -7,7 +7,9 @@ import {
   ChevronDown,
   CloudCheck,
   Download,
-  HardDrive,
+  CloudOff,
+  LogOut,
+  RefreshCw,
   Heart,
   Music2,
   Printer,
@@ -21,9 +23,11 @@ import {
   X,
 } from 'lucide-react'
 import { type Library, type Song, moments, seasons, transpose } from './music'
-import { backup, download, load, parseFile, restore, save } from './store'
+import { backup, download, previousLibrary, parseFile, restore } from './store'
 import { readCollection } from './catalog'
-import { initial } from './examples'
+import { Entry } from './Entry'
+import type { Session } from './repository'
+import { useShared } from './useShared'
 import { Reader } from './Reader'
 import { dossier } from './Score'
 import { Cover, Icon, Logo, Modal, Select } from './ui'
@@ -40,13 +44,14 @@ const normalize = (s: string) =>
 const tabs = ['Cançoner', 'Misses', 'Progressions'],
   icons = [BookOpen, CalendarDays, Piano]
 const err = (e: unknown) => (e instanceof Error ? e.message : 'S’ha produït un error.')
-// L’enllaç directe utilitza el mateix camí i la mateixa base de dades local.
 const importRequested = location.search === '?importa=1'
-if (importRequested) history.replaceState(null, '', location.pathname + location.hash)
+if (importRequested || location.search === '?repertori=1')
+  history.replaceState(null, '', location.pathname + location.hash)
+if (import.meta.env.PROD && location.protocol !== 'file:' && 'serviceWorker' in navigator)
+  navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(() => {})
 
-function App({ start, failed }: { start: Library; failed: boolean }) {
-  const [data, set] = useState(start),
-    [tab, go] = useState(0),
+function App({ session, leave }: { session: Session; leave: () => void }) {
+  const [tab, go] = useState(0),
     [side, toggle] = useState(() => innerWidth > 800)
   const [search, query] = useState(''),
     [moment, pick] = useState('Tots els moments'),
@@ -61,10 +66,15 @@ function App({ start, failed }: { start: Library; failed: boolean }) {
     [slot, index] = useState(-1),
     [sound, setSound] = useState<Sound>('Orgue litúrgic')
   const [notice, notify] = useState(''),
-    [busy, wait] = useState(''),
-    [error, fail] = useState(failed)
-  const [offline, ready] = useState(false),
-    [install, prompt] = useState<any>(null)
+    [busy, wait] = useState('')
+  const [install, prompt] = useState<any>(null)
+  const { data, set, problem, saving, online, conflict, refreshing, refresh, flush, logout } = useShared(
+    session,
+    !!modal || !!busy || perform,
+    leave,
+  )
+  const [legacy, old] = useState<Library>()
+  const [versions, historyList] = useState<string[]>([])
   const restoreInput = useRef<HTMLInputElement>(null)
   const [importErr, report] = useState('')
   const { songs, masses, selected } = data
@@ -133,19 +143,9 @@ function App({ start, failed }: { start: Library; failed: boolean }) {
     open('edit')
   }
   useEffect(() => {
-    if (!failed)
-      save(data)
-        .then(() => fail(false))
-        .catch(() => fail(true))
-  }, [data])
-  useEffect(() => {
-    if (import.meta.env.PROD && location.protocol !== 'file:' && 'serviceWorker' in navigator) {
-      navigator.serviceWorker
-        .register('./sw.js')
-        .then(() => navigator.serviceWorker.ready)
-        .then(() => ready(true))
-        .catch(() => ready(false))
-    }
+    previousLibrary()
+      .then(old)
+      .catch(() => {})
     const before = (e: Event) => {
       e.preventDefault()
       prompt(e)
@@ -257,7 +257,7 @@ function App({ start, failed }: { start: Library; failed: boolean }) {
     const count = masses.filter((m) => m.slots.some((x) => x.songId === song.id)).length
     if (
       !confirm(
-        'Vols eliminar «' +
+        'Vols eliminar del repertori de tothom «' +
           song.title +
           '»?' +
           (count ? ' També es traurà de ' + count + ' celebracions.' : ''),
@@ -377,11 +377,13 @@ function App({ start, failed }: { start: Library; failed: boolean }) {
           <div className="row topTools">
             <button
               className="online row"
-              title="Emmagatzematge al dispositiu"
+              title="Estat del repertori compartit"
               onClick={() => open('settings')}
             >
-              {offline ? <CloudCheck /> : <HardDrive />}
-              <span>{offline ? 'Disponible sense connexió' : 'En aquest dispositiu'}</span>
+              {online && !problem ? <CloudCheck /> : <CloudOff />}
+              <span>
+                {saving ? 'Desant…' : problem ? 'Canvis pendents' : online ? 'Compartit' : 'Sense connexió'}
+              </span>
             </button>
             <Icon title="Configuració" onClick={() => open('settings')}>
               <Settings />
@@ -389,9 +391,12 @@ function App({ start, failed }: { start: Library; failed: boolean }) {
           </div>
         </header>
       )}
-      {error && (
-        <div className="warning">
-          No s’han pogut desar els canvis al navegador. Fes una còpia de seguretat abans de sortir.
+      {problem && (
+        <div className="warning syncWarning" role="alert">
+          {problem}
+          {!conflict && <button onClick={flush}>Torna a desar</button>}
+          <button onClick={() => run('Creant la còpia…', () => backup(data))}>Baixa els canvis</button>
+          <button onClick={() => refresh(true)}>Actualitza</button>
         </div>
       )}
       {(tab === 0 || perform) && (
@@ -545,8 +550,8 @@ function App({ start, failed }: { start: Library; failed: boolean }) {
           </label>
           {importErr && <p role="alert">{importErr}</p>}
           <p>
-            Tria o arrossega el ZIP de MusicXML sense descomprimir-lo. Es conserven els cants i les
-            misses actuals i s’ometen les partitures idèntiques.
+            Tot el que importis serà visible per a tothom amb accés. Tria el ZIP sense descomprimir-lo. Es
+            conserven els cants i les misses actuals i s’ometen les partitures idèntiques.
           </p>
         </Modal>
       )}
@@ -604,18 +609,43 @@ function App({ start, failed }: { start: Library; failed: boolean }) {
                 />
               </label>
             </div>
-            {(draft.collection || draft.forces) && (
-              <small>
-                {[
-                  draft.collection,
-                  draft.forces,
-                  draft.keywords,
-                  ...(draft.also || []),
-                  ...(draft.times || []),
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
-              </small>
+            <div className="fields">
+              <label>
+                Grup del repertori
+                <input
+                  list="groups"
+                  value={draft.collection || ''}
+                  onChange={(e) => edit({ ...draft, collection: e.target.value })}
+                />
+                <datalist id="groups">
+                  {groups.map((g) => (
+                    <option key={g} value={g} />
+                  ))}
+                </datalist>
+              </label>
+              <label>
+                Formació
+                <input
+                  list="forces"
+                  value={draft.forces || ''}
+                  onChange={(e) => edit({ ...draft, forces: e.target.value })}
+                />
+                <datalist id="forces">
+                  {instruments.map((f) => (
+                    <option key={f} value={f} />
+                  ))}
+                </datalist>
+              </label>
+            </div>
+            <label>
+              Paraules clau
+              <input
+                value={draft.keywords || ''}
+                onChange={(e) => edit({ ...draft, keywords: e.target.value })}
+              />
+            </label>
+            {(!!draft.also?.length || !!draft.times?.length) && (
+              <small>{[...(draft.also || []), ...(draft.times || [])].join(' · ')}</small>
             )}
             <label>
               Notes o lletra
@@ -741,20 +771,74 @@ function App({ start, failed }: { start: Library; failed: boolean }) {
           }}
         />
       )}
+      {modal === 'history' && (
+        <Modal title="Versions anteriors" onClose={() => open('settings')}>
+          <p>
+            Baixa una de les darreres 20 còpies. Per recuperar-la, tria «Substitueix el repertori compartit» a
+            Configuració. El canvi afectarà tothom.
+          </p>
+          {!versions.length && <p>Encara no hi ha versions desades.</p>}
+          {versions.map((v) => {
+            const date = new Date(Number(v.split('-')[0]))
+            return (
+              <button
+                className="btn pale"
+                key={v}
+                disabled={!!busy}
+                onClick={() =>
+                  run('Baixant la còpia…', async () => {
+                    const file = await session.previous(v)
+                    download(file, 'Cantus-' + date.toISOString().slice(0, 19).replaceAll(':', '-') + '.zip')
+                  })
+                }
+              >
+                <Download />
+                {date.toLocaleString('ca-ES', { dateStyle: 'medium', timeStyle: 'medium' })}
+              </button>
+            )
+          })}
+        </Modal>
+      )}
       {modal === 'settings' && (
         <Modal title="Configuració" onClose={close}>
-          <h3>Repertori local</h3>
+          <h3>Repertori compartit</h3>
           <p>
-            Els cants i les misses es desen en aquest navegador. Fes una còpia abans d’esborrar les dades o
-            per traslladar-les a un altre dispositiu.
+            Hi ha {songs.length} partitures i {masses.length} misses. Tothom amb la contrasenya pot afegir,
+            modificar i eliminar contingut. Els canvis es desen al servidor.
           </p>
+          <button
+            className="btn pale"
+            disabled={saving || refreshing}
+            onClick={() => {
+              close()
+              refresh(true)
+            }}
+          >
+            <RefreshCw /> Actualitza el repertori
+          </button>
+          <button className="btn pale" onClick={logout}>
+            <LogOut /> Tanca la sessió
+          </button>
+          <h3>Còpies de seguretat</h3>
           <button className="btn primary" onClick={() => run('Creant la còpia…', () => backup(data))}>
             <Download />
             Desa una còpia ZIP
           </button>
+          <button
+            className="btn pale"
+            disabled={!!busy}
+            onClick={() =>
+              run('Carregant les versions…', async () => {
+                historyList(await session.versions())
+                open('history')
+              })
+            }
+          >
+            <RefreshCw /> Versions anteriors
+          </button>
           <button className="btn pale" onClick={() => restoreInput.current?.click()}>
             <Upload />
-            Restaura una còpia
+            Substitueix el repertori compartit
           </button>
           <input
             hidden
@@ -768,7 +852,7 @@ function App({ start, failed }: { start: Library; failed: boolean }) {
                 const copy = await restore(file)
                 if (
                   confirm(
-                    'Vols substituir tot el repertori actual per ' +
+                    'Això substituirà el repertori i les misses de TOTHOM per ' +
                       copy.songs.length +
                       ' cants i ' +
                       copy.masses.length +
@@ -779,21 +863,21 @@ function App({ start, failed }: { start: Library; failed: boolean }) {
                   go(0)
                   clear()
                   close()
-                  notify('Còpia restaurada')
+                  notify('Còpia carregada')
                 }
               })
               e.target.value = ''
             }}
           />
-          <h3>Instal·lació</h3>
+          {legacy && (
+            <button className="btn pale" onClick={() => run('Recuperant la còpia…', () => backup(legacy))}>
+              <Download /> Baixa la còpia local anterior
+            </button>
+          )}
+          <h3>Accés</h3>
           <p>
-            {location.protocol === 'file:'
-              ? 'Versió portable. Desa una còpia ZIP per traslladar les dades al web de Cantus.'
-              : offline
-                ? 'Cantus ja funciona sense connexió.'
-                : 'Obre Cantus amb connexió i espera que es desin els recursos.'}{' '}
-            {location.protocol !== 'file:' &&
-              'Al navegador, tria «Instal·la l’aplicació» o «Afegeix a la pantalla d’inici».'}
+            Cal connexió per entrar i desar canvis. Pots continuar llegint les partitures ja obertes si perds
+            la connexió. Cada sessió dura un màxim de 10 hores.
           </p>
           {install && (
             <button
@@ -823,7 +907,8 @@ function App({ start, failed }: { start: Library; failed: boolean }) {
     </div>
   )
 }
-const root = createRoot(document.getElementById('root')!)
-load()
-  .then((data) => root.render(<App start={data} failed={false} />))
-  .catch(() => root.render(<App start={initial()} failed />))
+function Cantus() {
+  const [session, enter] = useState<Session>()
+  return session ? <App session={session} leave={() => enter(undefined)} /> : <Entry enter={enter} />
+}
+createRoot(document.getElementById('root')!).render(<Cantus />)

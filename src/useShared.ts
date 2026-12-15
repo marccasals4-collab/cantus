@@ -1,0 +1,148 @@
+import { useEffect, useRef, useState } from 'react'
+import type { Library } from './music'
+import { Failure, type Session } from './repository'
+
+export function useShared(session: Session, paused: boolean, leave: () => void) {
+  const [data, render] = useState(session.data)
+  const [problem, warn] = useState('')
+  const [saving, savingState] = useState(false)
+  const [conflict, conflictState] = useState(false)
+  const [refreshing, refreshState] = useState(false)
+  const [online, onlineState] = useState(true)
+  const sync = useRef({
+    data,
+    revision: session.revision,
+    dirty: false,
+    writing: false,
+    conflict: false,
+    paused,
+    disposed: false,
+    refresh: false,
+    clock: 0,
+    serial: 0,
+  }).current
+  sync.paused = paused
+  function fail(e: unknown) {
+    if (e instanceof Failure && e.status === 401) return leave()
+    if (e instanceof Failure && e.status === 409) {
+      sync.conflict = true
+      conflictState(true)
+    }
+    warn(e instanceof Error ? e.message : 'Error de connexió.')
+  }
+  async function flush() {
+    if (sync.writing || sync.conflict || !sync.dirty || sync.disposed) return
+    sync.writing = true
+    savingState(true)
+    try {
+      while (sync.dirty && !sync.disposed) {
+        const serial = sync.serial
+        sync.revision = await session.write(sync.revision, sync.data)
+        sync.dirty = sync.serial !== serial
+        onlineState(true)
+        warn('')
+      }
+    } catch (e) {
+      fail(e)
+    } finally {
+      sync.writing = false
+      savingState(false)
+    }
+  }
+  function set(next: Library) {
+    const changed = sync.data.songs !== next.songs || sync.data.masses !== next.masses
+    sync.data = next
+    render(next)
+    if (!changed) return
+    sync.dirty = true
+    sync.serial++
+    if (sync.conflict) return
+    savingState(true)
+    clearTimeout(sync.clock)
+    sync.clock = window.setTimeout(flush, 350)
+  }
+  async function refresh(force = false) {
+    if (
+      sync.writing ||
+      sync.refresh ||
+      sync.disposed ||
+      (!force && (sync.paused || sync.dirty || document.hidden))
+    )
+      return
+    if (
+      sync.dirty &&
+      !confirm(
+        'Vols descartar els canvis pendents i obrir la darrera versió compartida? Pots baixar una còpia dels canvis abans.',
+      )
+    )
+      return
+    sync.refresh = true
+    const serial = sync.serial
+    if (force) refreshState(true)
+    try {
+      if (!force && (await session.check()) === sync.revision) {
+        onlineState(true)
+        return
+      }
+      if (sync.serial !== serial || sync.disposed || (!force && sync.paused)) return
+      const fresh = await session.read()
+      if (sync.serial !== serial || sync.disposed || (!force && sync.paused)) return
+      const { selected, mass } = sync.data
+      sync.revision = fresh.revision
+      sync.dirty = sync.conflict = false
+      sync.data = {
+        ...fresh.data,
+        selected: fresh.data.songs.some((x) => x.id === selected) ? selected : fresh.data.selected,
+        mass: fresh.data.masses.some((x) => x.id === mass) ? mass : fresh.data.mass,
+      }
+      render(sync.data)
+      onlineState(true)
+      conflictState(false)
+      warn('')
+    } catch (e) {
+      if (force || (e instanceof Failure && e.status === 401)) fail(e)
+      else onlineState(false)
+    } finally {
+      sync.refresh = false
+      refreshState(false)
+    }
+  }
+  useEffect(() => {
+    const tick = () => {
+      if (Date.now() >= session.expiry) leave()
+      else void refresh()
+    }
+    const timer = setInterval(tick, 45000)
+    const expiry = setTimeout(leave, Math.max(0, session.expiry - Date.now()))
+    const protect = (e: BeforeUnloadEvent) => {
+      if (sync.dirty) {
+        e.preventDefault()
+        e.returnValue = true
+      }
+    }
+    window.addEventListener('beforeunload', protect)
+    window.addEventListener('focus', tick)
+    return () => {
+      sync.disposed = true
+      clearInterval(timer)
+      clearTimeout(expiry)
+      clearTimeout(sync.clock)
+      window.removeEventListener('beforeunload', protect)
+      window.removeEventListener('focus', tick)
+    }
+  }, [])
+  return {
+    data,
+    set,
+    problem,
+    conflict,
+    saving,
+    refreshing,
+    online,
+    flush,
+    refresh,
+    logout: () => {
+      if (!sync.dirty || confirm('Queden canvis sense desar. Vols sortir i descartar-los?')) leave()
+    },
+  }
+}
