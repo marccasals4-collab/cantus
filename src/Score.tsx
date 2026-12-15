@@ -1,0 +1,237 @@
+import { useEffect, useRef, useState } from 'react'
+import { transpose, readScore, keyLabel, type Piece, type Song } from './music'
+import worker from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
+
+type Marker = { x: number; y: number; h: number; t: number }
+async function engrave(el: HTMLElement, xml: string, piece: Piece, zoom: number, example = false) {
+  const { OpenSheetMusicDisplay } = await import('opensheetmusicdisplay')
+  const osmd = new OpenSheetMusicDisplay(el, {
+    backend: 'svg',
+    autoResize: false,
+    drawTitle: false,
+    drawComposer: false,
+    drawLyricist: false,
+    drawCredits: false,
+    drawPartNames: false,
+    drawPartAbbreviations: false,
+    drawMeasureNumbers: true,
+    drawMeasureNumbersOnlyAtSystemStart: true,
+    drawMetronomeMarks: false,
+    disableCursor: true,
+    newSystemFromXML: example && el.clientWidth / zoom > 830,
+    defaultColorMusic: '#19201e',
+  })
+  Object.assign(osmd.EngravingRules, {
+    PageTopMargin: 1.9,
+    PageBottomMargin: 2,
+    PageLeftMargin: 1.2,
+    PageRightMargin: 1.3,
+    ChordSymbolTextHeight: 2.1,
+    ChordSymbolYAlignment: true,
+    LyricsHeight: 1.9,
+    MinimumDistanceBetweenSystems: 8,
+    MinSkyBottomDistBetweenSystems: 5,
+  })
+  await osmd.load(new DOMParser().parseFromString(xml, 'application/xml'))
+  osmd.Zoom = zoom
+  osmd.render()
+  const marks: Marker[] = []
+  const systems: { top: number; bottom: number }[] = []
+  const scale = zoom * 10
+  osmd.GraphicSheet.MeasureList.forEach((staffs, i) => {
+    const rows = staffs?.filter(Boolean)
+    if (!rows?.length || piece.bars[i] === undefined) return
+    const y = rows[0].PositionAndShape.AbsolutePosition.y * scale
+    const bottom = (rows.at(-1)!.PositionAndShape.AbsolutePosition.y + 4) * scale
+    if (y !== systems.at(-1)?.top) systems.push({ top: y, bottom })
+    const times = new Set<number>()
+    for (const row of rows)
+      for (const e of row.staffEntries) {
+        const t = piece.bars[i] + (e.relInMeasureTimestamp?.RealValue || 0) * 4
+        if (times.has(t)) continue
+        times.add(t)
+        marks.push({
+          t,
+          x: e.PositionAndShape.AbsolutePosition.x * scale,
+          y: y - scale * 0.9,
+          h: bottom - y + 1.8 * scale,
+        })
+      }
+  })
+  marks.sort((a, b) => a.t - b.t)
+  return { marks, systems }
+}
+
+async function renderPdf(el: HTMLElement, pdf: Blob, cancelled: () => boolean) {
+  const pdfjs = await import('pdfjs-dist')
+  pdfjs.GlobalWorkerOptions.workerSrc = worker
+  const doc = await pdfjs.getDocument({ data: await pdf.arrayBuffer(), isEvalSupported: false }).promise
+  try {
+    if (doc.numPages > 60) throw Error('El visor admet PDF de fins a 60 pàgines. Descarrega’l per obrir-lo.')
+    for (let i = 1; i <= doc.numPages && !cancelled(); i++) {
+      const page = await doc.getPage(i),
+        canvas = document.createElement('canvas')
+      const view = page.getViewport({ scale: 1 })
+      const viewport = page.getViewport({
+        scale: Math.min(1800 / view.width, Math.sqrt(100e6 / doc.numPages / view.width / view.height)),
+      })
+      canvas.width = viewport.width
+      canvas.height = viewport.height
+      el.append(canvas)
+      await page.render({ canvas, viewport }).promise
+      page.cleanup()
+    }
+  } finally {
+    await doc.destroy()
+  }
+}
+type Props = {
+  song: Song
+  piece?: Piece
+  zoom: number
+  chords: boolean
+  pos: number
+  playing: boolean
+  seek: (t: number) => void
+}
+export function Score({ song, piece, zoom, chords, pos, playing, seek }: Props) {
+  const host = useRef<HTMLDivElement>(null),
+    line = useRef<HTMLDivElement>(null)
+  const [width, setWidth] = useState(0),
+    [marks, setMarks] = useState<Marker[]>([])
+  const [status, setStatus] = useState('Preparant la partitura…')
+  useEffect(() => {
+    const observer = new ResizeObserver(([e]) => setWidth(Math.round(e.contentRect.width)))
+    observer.observe(host.current!)
+    return () => observer.disconnect()
+  }, [])
+  useEffect(() => {
+    if (!width) return
+    let disposed = false
+    const canvas = document.createElement('div')
+    const area = host.current!
+    area.replaceChildren(canvas)
+    setMarks([])
+    setStatus('Preparant la partitura…')
+    async function run() {
+      if (song.xml && piece) {
+        canvas.style.width = Math.max(340, width) + 'px'
+        const scale = (Math.min(1.05, Math.max(0.7, width / 900)) * zoom) / 100
+        const score = await engrave(
+          canvas,
+          transpose(song.xml, song.shift, chords),
+          piece,
+          scale,
+          !!song.demo,
+        )
+        if (!disposed) setMarks(score.marks)
+      } else if (song.pdf) {
+        canvas.style.width = zoom + '%'
+        await renderPdf(canvas, song.pdf, () => disposed)
+      }
+      if (!disposed) setStatus('')
+    }
+    run().catch((e) => {
+      if (!disposed) {
+        console.error(e)
+        setStatus('No s’ha pogut dibuixar la partitura. Comprova el fitxer original.')
+      }
+    })
+    return () => {
+      disposed = true
+      canvas.remove()
+    }
+  }, [song.xml, song.pdf, song.shift, piece, zoom, chords, width])
+  const marker = marks.findLast((m) => m.t <= pos + 0.001) || marks[0]
+  useEffect(() => {
+    if (!line.current || !playing) return
+    const scroller = line.current.closest('.sheetScroll')!
+    const a = scroller.getBoundingClientRect(),
+      b = line.current.getBoundingClientRect()
+    if (b.bottom > a.bottom - 8 || b.top < a.top + 8 || b.right > a.right || b.left < a.left)
+      line.current.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' })
+  }, [marker, playing])
+  return (
+    <div
+      className="engraving"
+      onClick={(e) => {
+        if (!marks.length) return
+        const rect = e.currentTarget.getBoundingClientRect(),
+          x = e.clientX - rect.left,
+          y = e.clientY - rect.top
+        const dist = (m: Marker) => Math.abs(m.x - x) + Math.max(m.y - y, y - m.y - m.h, 0) * 5
+        seek(marks.reduce((best, m) => (dist(m) < dist(best) ? m : best)).t)
+      }}
+    >
+      <div ref={host} className="notation" />
+      {status && <p className="loading">{status}</p>}
+      {marker && (
+        <div className="cursor" ref={line} style={{ left: marker.x, top: marker.y, height: marker.h }} />
+      )}
+    </div>
+  )
+}
+// Preparar sistemes sencers perquè el navegador no talli pentagrames entre pàgines.
+export async function dossier(
+  title: string,
+  items: { song: Song; moment: string; note: string }[],
+  chords = true,
+) {
+  const out = document.createElement('article')
+  out.id = 'printout'
+  document.body.appendChild(out)
+  function label(parent: HTMLElement, tag: string, text: string) {
+    const e = document.createElement(tag)
+    e.textContent = text
+    parent.append(e)
+  }
+  const old = document.title
+  try {
+    for (const { song, moment, note } of items) {
+      const part = document.createElement('section')
+      out.append(part)
+      label(part, 'small', title + '   /   ' + moment)
+      label(part, 'h1', song.title)
+      const piece = song.xml ? readScore(song.xml) : undefined
+      label(
+        part,
+        'p',
+        [song.ref, song.author, piece && keyLabel(piece, song.shift), piece && '♩ = ' + song.bpm, note]
+          .filter(Boolean)
+          .join('   ·   '),
+      )
+      const tmp = document.createElement('div')
+      part.append(tmp)
+      if (song.xml && piece) {
+        const { systems } = await engrave(tmp, transpose(song.xml, song.shift, chords), piece, 0.9, song.demo)
+        const svg = tmp.querySelector('svg')!
+        const height = svg.getBoundingClientRect().height,
+          w = svg.getBoundingClientRect().width
+        let start = 0
+        if (systems.length && w && height) {
+          systems.forEach((s, i) => {
+            const next = systems[i + 1],
+              end = next ? (s.bottom + next.top) / 2 : height
+            if (next && (next.bottom + 60 - start) / w < 1.28) return
+            const k = svg.viewBox.baseVal.width / w || 1
+            const clone = svg.cloneNode(true) as SVGSVGElement
+            clone.setAttribute('viewBox', '0 ' + start * k + ' ' + w * k + ' ' + (end - start) * k)
+            clone.setAttribute('width', '100%')
+            clone.removeAttribute('height')
+            clone.style.cssText = 'display:block;width:100%;height:auto;overflow:hidden;break-inside:avoid'
+            part.append(clone)
+            start = end
+          })
+          tmp.remove()
+        }
+      } else if (song.pdf) await renderPdf(tmp, song.pdf, () => false)
+      else label(part, 'p', 'Enregistrament d’àudio')
+    }
+    await document.fonts.ready
+    document.title = title
+    window.print()
+  } finally {
+    out.remove()
+    document.title = old
+  }
+}
