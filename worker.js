@@ -2,14 +2,29 @@
 const prefix = 'cantus:' + self.registration.scope + ':'
 const current = prefix + VERSION
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(current).then((cache) => cache.addAll(FILES)))
+  event.waitUntil(
+    (async () => {
+      const cache = await caches.open(current)
+      await cache.addAll(FILES.map((path) => new Request(path, { cache: 'reload' })))
+      // Les pestanyes obertes poden continuar assajant amb la versió anterior.
+      await self.skipWaiting()
+    })(),
+  )
 })
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     (async () => {
       for (const key of await caches.keys())
         if (key.startsWith(prefix) && key !== current) await caches.delete(key)
+      // Només les pestanyes que ja controlava la versió antiga, abans
+      // d’incloure les pàgines acabades d’obrir en una instal·lació nova.
+      const pages = await self.clients.matchAll({ type: 'window' })
       await self.clients.claim()
+      // La navegació necessita el nou worker actiu. No en bloquegem l’activació.
+      for (const page of pages) {
+        if (page.url === self.registration.scope + '?importa=1')
+          page.navigate(page.url).catch(() => {})
+      }
     })(),
   )
 })

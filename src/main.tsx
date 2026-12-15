@@ -40,6 +40,10 @@ const normalize = (s: string) =>
 const tabs = ['Cançoner', 'Misses', 'Progressions'],
   icons = [BookOpen, CalendarDays, Piano]
 const err = (e: unknown) => (e instanceof Error ? e.message : 'S’ha produït un error.')
+// L’enllaç directe utilitza el mateix camí i la mateixa base de dades local.
+const importRequested = location.search === '?importa=1'
+if (importRequested) history.replaceState(null, '', location.pathname + location.hash)
+
 function App({ start, failed }: { start: Library; failed: boolean }) {
   const [data, set] = useState(start),
     [tab, go] = useState(0),
@@ -50,7 +54,7 @@ function App({ start, failed }: { start: Library; failed: boolean }) {
     [fav, star] = useState(false)
   const [collection, chooseCollection] = useState('Tots els grups')
   const [forces, chooseForces] = useState('Totes les formacions')
-  const [modal, open] = useState(''),
+  const [modal, open] = useState(importRequested ? 'import' : ''),
     [draft, edit] = useState<Song>(),
     [adding, add] = useState(false)
   const [perform, focus] = useState(false),
@@ -521,13 +525,14 @@ function App({ start, failed }: { start: Library; failed: boolean }) {
             onDragOver={(e) => e.preventDefault()}
             onDrop={(e) => {
               e.preventDefault()
-              importFiles(e.dataTransfer.files)
+              if (!busy) importFiles(e.dataTransfer.files)
             }}
           >
             <Upload />
-            <strong>Tria els fitxers o arrossega’ls aquí</strong>
+            <strong>{busy || 'Tria el ZIP o altres fitxers'}</strong>
             <small>ZIP de partitures, MusicXML, XML, MXL, PDF o àudio</small>
             <input
+              disabled={!!busy}
               aria-label="Tria els fitxers"
               type="file"
               multiple
@@ -540,8 +545,8 @@ function App({ start, failed }: { start: Library; failed: boolean }) {
           </label>
           {importErr && <p role="alert">{importErr}</p>}
           <p>
-            Pots importar un ZIP de MusicXML sense descomprimir-lo. Es conserven els cants i les misses
-            actuals i s’ometen les partitures idèntiques. Tria MusicXML per transposar i assajar per mans.
+            Tria o arrossega el ZIP de MusicXML sense descomprimir-lo. Es conserven els cants i les
+            misses actuals i s’ometen les partitures idèntiques.
           </p>
         </Modal>
       )}
