@@ -1,4 +1,4 @@
-// Temps en negres, altura en semitons MIDI. Cap dada del repertori surt del dispositiu.
+// Temps en negres, altura en semitons MIDI.
 export type Tone = { at: number; len: number; midi: number; hand: 1 | 2 }
 export type Piece = {
   tones: Tone[]

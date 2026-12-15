@@ -4,7 +4,7 @@ Cançoner litúrgic interactiu i assistent musical per a organistes. Aplicació 
 
 ## Començar
 
-1. Obre el **Cançoner**. Hi ha vuit peces de demostració originals. Per afegir repertori, prem **Importa partitures** o el signe **+**. A la pantalla petita, obre primer el panell de repertori amb la icona de l’esquerra.
+1. Obre el **Cançoner**. Entra amb la contrasenya compartida. Per afegir repertori, prem **Importa partitures** o el signe **+**. A la pantalla petita, obre primer el panell de repertori amb la icona de l’esquerra.
 2. Tria un fitxer MusicXML, XML o MXL per assajar. També es poden importar PDF i enregistraments. A **Opcions del cant** (···) pots editar autor, referència MD, moment litúrgic, temps, lletra o indicacions, vincular àudio i baixar el MusicXML en la tonalitat de treball.
 3. Prem **Reprodueix** o toca una nota per situar el cursor. Les fletxes mouen un compàs i l’espai inicia o pausa la reproducció quan el focus és a la pàgina. El control de mans permet triar un registre d’orgue o piano. Per practicar un fragment, obre la repetició, selecciona el primer i l’últim compàs i activa-la. El nom de la tonalitat restaura l’original.
 4. A **Misses**, crea una celebració i afegeix els cants. Pots moure’ls, repetir-los i anotar les estrofes. **Dossier PDF** obre el diàleg d’impressió. Tria A4, desactiva les capçaleres del navegador i escull Desar en PDF. En **Mode missa**, passa de cant amb les fletxes i de pàgina amb Av Pàg i Re Pàg. La pantalla completa i el bloqueig del repòs depenen del navegador.
@@ -16,11 +16,15 @@ A **Importa partitures**, selecciona el ZIP sense descomprimir-lo. S’afegeixen
 
 Es pot incloure un fitxer opcional `repertori.json` a l’arrel del ZIP amb `version` igual a 1 i una llista `scores` amb una entrada per partitura. Cada entrada ha de contenir `path` amb la ruta dins del ZIP. Admet `sha256`, `title`, `author`, `ref`, `notes`, `moment`, `season`, `also` i `times` (llistes de moments i temps addicionals), `collection` (grup), `forces` (formació) i `keywords`. Al cançoner, obre **Tots els moments** per combinar els filtres disponibles.
 
-## Instal·lació i dades
+## Accés i dades compartides
 
-Obre el web amb connexió fins que indiqui **Disponible sense connexió**. A Chrome o Edge, instal·la l’aplicació des de la barra d’adreces o el menú. A iPhone o iPad, obre el web a Safari i fes servir Compartir i Afegir a la pantalla d’inici. Per rebre una actualització, tanca les pestanyes de Cantus i torna a obrir l’aplicació amb connexió.
+Totes les persones amb la contrasenya tenen els mateixos permisos de lectura i escriptura sobre les partitures i les misses. La sessió només es manté en memòria i dura un màxim de 10 hores. Per sortir, utilitza **Configuració → Tanca la sessió**. Cal connexió per entrar i desar canvis. En cas de pèrdua de connexió, el repertori carregat continua disponible mentre dura la sessió.
 
-Els fitxers i les misses viuen a IndexedDB del navegador. La tonalitat i el tempo es desen per cant i són comuns a totes les misses que l’utilitzen. No hi ha comptes, seguiment ni sincronització al núvol. A **Configuració** pots baixar una còpia ZIP amb totes les dades. Desar-la fora del navegador és especialment important abans de canviar de dispositiu, canviar d’URL o esborrar dades. La restauració substitueix el contingut local després de confirmar-ho. No pugis còpies privades a aquest repositori públic.
+Els canvis de repertori, misses, preferits, tonalitat i tempo es desen al servidor. Abans de tancar espera que desaparegui **Desant…**. Cantus comprova si hi ha canvis quan hi tornes i periòdicament fora del mode missa. Pots actualitzar manualment des de **Configuració**. En cas d’edició simultània, baixa els teus canvis abans d’actualitzar. El servidor rebutja les escriptures sobre una versió que ha canviat.
+
+A **Configuració**, **Desa una còpia ZIP** descarrega tot el repertori. A **Versions anteriors** hi ha les darreres 20 còpies disponibles. Substituir el repertori amb una còpia canvia les dades de tothom i requereix confirmació. Pots descarregar les dades locals de l’antiga versió al mateix navegador. No es publiquen automàticament.
+
+El límit del repertori comprimit és de 90 MB. La contrasenya, les claus i els continguts compartits queden fora d’aquest repositori. No hi pugis mai còpies de seguretat. La instal·lació com a aplicació es pot fer des del menú del navegador.
 
 ## Abast musical
 
@@ -34,7 +38,7 @@ Els fitxers i les misses viuen a IndexedDB del navegador. La tonalitat i el temp
 
 A **Mans i instrument** pots triar l’**Orgue litúrgic**, que combina els dos registres i dona més presència a la melodia, l’**Orgue suau** per al cant recollit o l’**Orgue ple** per a les parts solemnes. La tria també s’aplica a les progressions harmòniques.
 
-Les 42 mostres estèreo provenen de [VCSL Pipe Organ](https://github.com/sgossner/VCSL/tree/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Aerophones/Edge-blown%20Aerophones/Pipe%20Organ), enregistrat per Simon Dalzell (Ivy Audio) i distribuït per Versilian Studios sota [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Els bancs parteixen de les carpetes Quiet i Loud del manual. Els fitxers es distribueixen amb Cantus per poder tocar sense connexió.
+Les 42 mostres estèreo provenen de [VCSL Pipe Organ](https://github.com/sgossner/VCSL/tree/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Aerophones/Edge-blown%20Aerophones/Pipe%20Organ), enregistrat per Simon Dalzell (Ivy Audio) i distribuït per Versilian Studios sota [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Els bancs parteixen de les carpetes Quiet i Loud del manual. Els fitxers es distribueixen amb Cantus per poder tocar després de carregar el repertori.
 
 Cada MP3 conté set mostres de 3,5 segons amb l’atac original, el nivell ajustat i una fusió gradual de la zona de sosteniment. Les notes arrel van del MIDI 36 al 96 en salts de tres semitons. El bucle comença a 1,12 s de cada mostra i acaba al punt indicat a loops.json en fotogrames a 44,1 kHz. La reverberació s’afegeix en reproduir.
 
@@ -48,7 +52,7 @@ npm test
 npm run dev
 ```
 
-Per comprovar la PWA de producció, executa `npm run build` i després `npm run preview`. La carpeta `dist` conté els fitxers estàtics, les icones i el service worker amb els recursos versionats. Serveix-la per HTTPS o a localhost. `npm run portable` genera una còpia independent en un sol fitxer HTML per provar-la a l’ordinador. Les dades d’aquest fitxer estan separades de les del web.
+Per comprovar la PWA de producció, executa `npm run build` i després `npm run preview`. La carpeta `dist` conté els fitxers estàtics, les icones i el service worker amb els recursos versionats. Serveix-la per HTTPS o a localhost. `npm run portable` genera una còpia independent en un sol fitxer HTML per provar-la a l’ordinador. El servidor de producció només permet l’accés des de l’origen autoritzat. Per provar canvis en local, utilitza un servei de prova.
 
 ## Publicació
 
