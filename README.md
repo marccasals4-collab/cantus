@@ -10,6 +10,12 @@ Cançoner litúrgic interactiu i assistent musical per a organistes. Aplicació 
 4. A **Misses**, crea una celebració i afegeix els cants. Pots moure’ls, repetir-los i anotar les estrofes. **Dossier PDF** obre el diàleg d’impressió. Tria A4, desactiva les capçaleres del navegador i escull Desar en PDF. En **Mode missa**, passa de cant amb les fletxes i de pàgina amb Av Pàg i Re Pàg. La pantalla completa i el bloqueig del repòs depenen del navegador.
 5. A **Progressions**, tria una cadència o un enllaç, la tònica, el mode i el tempo. Selecciona els acords per veure la posició de les notes al teclat.
 
+## Importa un repertori
+
+A **Importa partitures**, selecciona el ZIP sense descomprimir-lo. S’afegeixen els documents MusicXML i XML i s’ometen els que ja tenen el mateix contingut al cançoner. Les misses i els cants existents es conserven.
+
+Es pot incloure un fitxer opcional `repertori.json` a l’arrel del ZIP amb `version` igual a 1 i una llista `scores` amb una entrada per partitura. Cada entrada ha de contenir `path` amb la ruta dins del ZIP. Admet `sha256`, `title`, `author`, `ref`, `notes`, `moment`, `season`, `also` i `times` (llistes de moments i temps addicionals), `collection` (grup), `forces` (formació) i `keywords`. Al cançoner, obre **Tots els moments** per combinar els filtres disponibles.
+
 ## Instal·lació i dades
 
 Obre el web amb connexió fins que indiqui **Disponible sense connexió**. A Chrome o Edge, instal·la l’aplicació des de la barra d’adreces o el menú. A iPhone o iPad, obre el web a Safari i fes servir Compartir i Afegir a la pantalla d’inici. Per rebre una actualització, tanca les pestanyes de Cantus i torna a obrir l’aplicació amb connexió.
@@ -18,7 +24,7 @@ Els fitxers i les misses viuen a IndexedDB del navegador. La tonalitat i el temp
 
 ## Abast musical
 
-- MusicXML de tipus score-partwise. La primera part i el seu primer pentagrama es tracten com la mà dreta. Els altres pentagrames o parts es tracten com l’esquerra. Es recomana exportar amb dues claus d’orgue o piano, en so real i sense pedal.
+- MusicXML de tipus score-partwise. Si hi ha una part d’orgue o piano amb dos pentagrames, les mans corresponen als dos pentagrames del teclat. Les veus es mostren a la partitura sense duplicar-les a la reproducció. En els altres casos, el primer pentagrama de la primera part es tracta com la mà dreta i la resta com l’esquerra. Es recomana exportar amb dues claus d’orgue o piano, en so real i sense pedal.
 - Reproducció local amb Web Audio i tempo constant en negres per minut. L’orgue utilitza mostres estèreo de tubs i el piano és sintetitzat. No hi ha connexió MIDI amb instruments externs. La reproducció recorre els compassos en ordre escrit. Per a salts, caselles, da capo o canvis de tempo, prepara una versió desplegada o fes servir la repetició manual. No interpreta ornaments, dinàmiques o articulacions complexes.
 - La transposició cobreix armadures tonals, notes i símbols d’acord MusicXML. Els acords escrits com a text lliure i el contingut d’un PDF no es transposen. Comprova sempre els arranjaments amb canvis d’armadura, veus o notació especial abans de la celebració.
 - El PDF és de lectura i impressió. L’àudio usa el reproductor del navegador, independent de la partitura. Les peces de demostració són exercicis propis, sense correspondència amb números del cantoral.
