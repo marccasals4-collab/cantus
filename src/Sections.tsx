@@ -404,7 +404,7 @@ export function Progressions({ sound, setSound }: { sound: Sound; setSound: (s: 
           </div>
           <div className="row progressionTools">
             <button className="btn primary" onClick={player.toggle}>
-              {player.playing ? (
+              {player.loading ? 'Carregant l’orgue…' : player.playing ? (
                 <>
                   <Pause />
                   Pausa

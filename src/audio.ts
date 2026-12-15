@@ -1,33 +1,25 @@
 import { useEffect, useRef, useState } from 'react'
+import { createOrgan, type OrganVoice } from './organ'
 import type { Tone } from './music'
 let ctx: AudioContext
 export const clock = (secs: number) =>
   Math.floor(secs / 60) + ':' + String(Math.floor(secs % 60)).padStart(2, '0')
-export type Sound = 'Orgue suau' | 'Orgue ple' | 'Piano'
+export type Sound = OrganVoice | 'Piano'
 export type Hands = 'Dues mans' | 'Mà dreta' | 'Mà esquerra'
-const waves = new Map<Sound, PeriodicWave>()
+let organ: ReturnType<typeof createOrgan>
+let pianoWave: PeriodicWave
 function soundNote(bus: GainNode, midi: number, start: number, len: number, voice: Sound, hand: number) {
-  const osc = ctx.createOscillator(),
-    envelope = ctx.createGain(),
-    g = envelope.gain
-  if (!waves.has(voice)) {
-    const parts =
-      voice === 'Orgue suau'
-        ? [0, 1, 0.26, 0.13, 0.06, 0.02, 0.01]
-        : voice === 'Orgue ple'
-          ? [0, 0.9, 0.55, 0.37, 0.31, 0.16, 0.09, 0.04, 0.05]
-          : [0, 1, 0.42, 0.18, 0.11, 0.08, 0.04]
-    waves.set(voice, ctx.createPeriodicWave(new Float32Array(parts.length), Float32Array.from(parts)))
-  }
-  osc.setPeriodicWave(waves.get(voice)!)
+  if (voice !== 'Piano') return organ.play(bus,midi,start,len,voice,hand)
+  const osc = ctx.createOscillator(), envelope = ctx.createGain(), g = envelope.gain
+  const parts = [0, 1, 0.42, 0.18, 0.11, 0.08, 0.04]
+  pianoWave ??= ctx.createPeriodicWave(new Float32Array(parts.length), Float32Array.from(parts))
+  osc.setPeriodicWave(pianoWave)
   osc.frequency.value = 440 * 2 ** ((midi - 69) / 12)
-  const piano = voice === 'Piano',
-    level = hand === 1 ? 0.26 : 0.125
+  const level = hand === 1 ? 0.26 : 0.125
   const stop = start + Math.max(0.025, len)
   g.setValueAtTime(0, start)
-  g.linearRampToValueAtTime(level, start + Math.min(len / 3, piano ? 0.005 : 0.028))
-  if (piano) g.exponentialRampToValueAtTime(Math.max(0.001, level * Math.exp(-len * 1.8)), stop)
-  else g.setValueAtTime(level * 0.94, stop)
+  g.linearRampToValueAtTime(level, start + Math.min(len / 3, 0.005))
+  g.exponentialRampToValueAtTime(Math.max(0.001, level * Math.exp(-len * 1.8)), stop)
   g.exponentialRampToValueAtTime(0.0001, stop + 0.1)
   osc.connect(envelope).connect(bus)
   osc.start(start)
@@ -45,6 +37,7 @@ export function usePlayer(
 ) {
   const [pos, setPos] = useState(0),
     [playing, setPlaying] = useState(false)
+  const [ready, setReady] = useState(false)
   const at = useRef(0),
     bus = useRef<GainNode | null>(null)
   function seek(t: number) {
@@ -67,13 +60,27 @@ export function usePlayer(
   }
   useEffect(() => {
     if (!playing || !tones.length) return
+    if (voice !== 'Piano' && !ready) {
+      let cancelled = false
+      organ ??= createOrgan(ctx)
+      organ.load().then(() => {
+        if (!cancelled) setReady(true)
+      }).catch(() => {
+        if (cancelled) return
+        setPlaying(false)
+        alert('No s’han pogut carregar les mostres d’orgue. Torna a obrir Cantus amb connexió i prem Reprodueix.')
+      })
+      return () => { cancelled = true }
+    }
     const from = loop?.[0] || 0,
       to = loop?.[1] || end
     const start = at.current < from || at.current >= to ? from : at.current
     const speed = bpm / 60
     const out = (bus.current = ctx.createGain())
     out.gain.value = volume
-    out.connect(ctx.destination)
+    const detach = voice === 'Piano' ? undefined : organ.connect(out,voice)
+    if (voice === 'Piano') out.connect(ctx.destination)
+    let finished = false
     let origin = ctx.currentTime + 0.035 - start / speed,
       index = 0,
       lower = start
@@ -82,6 +89,7 @@ export function usePlayer(
       let beat = (now - origin) * speed
       if (beat >= to) {
         if (!loop) {
+          finished = true
           setPlaying(false)
           at.current = end
           setPos(end)
@@ -107,12 +115,13 @@ export function usePlayer(
     return () => {
       clearInterval(timer)
       out.gain.cancelScheduledValues(ctx.currentTime)
-      out.gain.setTargetAtTime(0, ctx.currentTime, 0.006)
-      setTimeout(() => out.disconnect(), 60)
+      out.gain.setTargetAtTime(0, ctx.currentTime, finished ? .085 : .006)
+      setTimeout(() => {out.disconnect(); detach?.()}, finished ? 420 : 60)
+      bus.current = null
     }
-  }, [playing, tones, end, bpm, shift, hands, voice, version, loop?.[0], loop?.[1]])
+  }, [playing, ready, tones, end, bpm, shift, hands, voice, version, loop?.[0], loop?.[1]])
   useEffect(() => {
     if (bus.current) bus.current.gain.setTargetAtTime(volume, ctx.currentTime, 0.015)
   }, [volume])
-  return { pos, playing, toggle, stop, seek }
+  return { pos, playing, toggle, stop, seek, loading: playing && voice !== 'Piano' && !ready }
 }

@@ -52,7 +52,7 @@ function App({ start, failed }: { start: Library; failed: boolean }) {
     [adding, add] = useState(false)
   const [perform, focus] = useState(false),
     [slot, index] = useState(-1),
-    [sound, setSound] = useState<Sound>('Orgue suau')
+    [sound, setSound] = useState<Sound>('Orgue litúrgic')
   const [notice, notify] = useState(''),
     [busy, wait] = useState(''),
     [error, fail] = useState(failed)

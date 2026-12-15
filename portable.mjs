@@ -5,7 +5,7 @@ const result = await build({
   base: './',
   build: {
     write: false,
-    assetsInlineLimit: 100000,
+    assetsInlineLimit: (path) => path.endsWith('.mp3') || path.endsWith('.woff2'),
     rollupOptions: { output: { inlineDynamicImports: true } },
   },
 })
