@@ -1,3 +1,4 @@
+import { completeBeams } from './beams.ts'
 // Temps en negres, altura en semitons MIDI.
 export type Tone = { at: number; len: number; midi: number; hand: 1 | 2 }
 export type Piece = {
@@ -262,6 +263,7 @@ export function transpose(xml: string, shift: number, chords = true) {
     })
     d.querySelectorAll('accidental,accidental-mark').forEach((n) => n.remove())
   }
+  completeBeams(d)
   return new XMLSerializer().serializeToString(d.documentElement)
 }
 export function fromXML(xml: string, filename: string): Song {

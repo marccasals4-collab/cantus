@@ -32,6 +32,7 @@ El límit del repertori comprimit és de 90 MB. La contrasenya, les claus i els 
 
 ## Abast musical
 
+- Quan una veu de MusicXML no porta barres en un compàs, Cantus agrupa les corxeres i les figures més curtes segons el metre. Respecta les barres escrites, els silencis i els passatges sense compàs. El visor, la impressió i les descàrregues utilitzen la mateixa agrupació. Es conserva el MusicXML original del repertori.
 - MusicXML de tipus score-partwise. Si hi ha una part d’orgue o piano amb dos pentagrames, les mans corresponen als dos pentagrames del teclat. Les veus es mostren a la partitura sense duplicar-les a la reproducció. En els altres casos, el primer pentagrama de la primera part es tracta com la mà dreta i la resta com l’esquerra. Es recomana exportar amb dues claus d’orgue o piano, en so real i sense pedal.
 - Reproducció local amb Web Audio i tempo constant en negres per minut. L’orgue utilitza mostres estèreo de tubs i el piano és sintetitzat. No hi ha connexió MIDI amb instruments externs. La reproducció recorre els compassos en ordre escrit. Per a salts, caselles, da capo o canvis de tempo, prepara una versió desplegada o fes servir la repetició manual. No interpreta ornaments, dinàmiques o articulacions complexes.
 - La transposició cobreix armadures tonals, notes i símbols d’acord MusicXML. Els acords escrits com a text lliure i el contingut d’un PDF no es transposen. Comprova sempre els arranjaments amb canvis d’armadura, veus o notació especial abans de la celebració.
