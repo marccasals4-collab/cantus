@@ -19,6 +19,7 @@ function arrange(
   staves: { top: number; bottom: number }[],
   header: number,
   extra: number[],
+  separateLabels: boolean,
 ): Layout {
   const systems: System[] = staves.map(() => ({ top: Infinity, bottom: -Infinity, nodes: [] }))
   let left = Infinity,
@@ -42,6 +43,30 @@ function arrange(
   }
   if (!systems.length || systems.some((s) => !s.nodes.length) || !(right > left))
     throw Error('No s’han pogut distribuir els pentagrames.')
+  // Put the section labels on their own lines above the chord symbols.
+  if (separateLabels) {
+    for (const system of systems) {
+      const labels = system.nodes.filter((node) =>
+        node.tagName === 'text' && /^(Tornada|Moderato, amb fermesa|Vasos de fang)/.test(node.textContent?.trim() || ''),
+      )
+      if (!labels.length) continue
+      let top = Math.min(...system.nodes.filter(n => !labels.includes(n)).map(n => n.getBBox().y))
+      const seen = new Set<string>()
+      for (const node of labels) {
+        const key = node.textContent!.trim() + ':' + node.getAttribute('x')
+        if (seen.has(key)) {
+          system.nodes.splice(system.nodes.indexOf(node), 1)
+          continue
+        }
+        seen.add(key)
+        const b = node.getBBox()
+        const y = top - 7 - b.height
+        node.setAttribute('y', String(Number(node.getAttribute('y')) + y - b.y))
+        top = y
+      }
+      system.top = top
+    }
+  }
   const sizes = systems.map((s) => s.bottom - s.top)
   const scale = Math.min(inner / (right - left), 0.58, (bottom - header) / Math.max(...sizes))
   const pages = (ratio: number) =>
@@ -179,6 +204,16 @@ export async function scorePDF(song: Song, chords = true) {
       // Long MusicXML directions are often the remaining verses. Set them in
       // columns, instead of squeezing the entire block underneath a single bar.
       const verses = new Set<string>()
+      // Some editions encode every printed line as a separate direction.
+      if (song.ref === 'MD 522' || song.ref === 'MD 537') {
+        for (const bar of doc.querySelectorAll('measure')) {
+          const lines = Array.from(bar.querySelectorAll('direction[placement="below"] direction-type > words'))
+          if (lines.length < 2 || !/^2[.] /.test(lines[0].textContent?.trim() || '')) continue
+          const paragraph = lines.map(n => n.textContent?.trim()).join(' ').replace(/ (?=\d+[.] )/g, '\n')
+          verses.add(paragraph)
+          for (const line of lines) line.closest('direction')?.remove()
+        }
+      }
       for (const words of doc.querySelectorAll('direction-type > words')) {
         const value = words.textContent?.trim() || ''
         if (value.length > 90 || value.split('\n').length >= 4) {
@@ -243,6 +278,7 @@ export async function scorePDF(song: Song, chords = true) {
           score.systems,
           header,
           blocks.map((b) => b.height),
+          song.ref === 'MD 40',
         )
       }
       let layout = await compose(1100)
