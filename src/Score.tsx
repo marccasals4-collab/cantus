@@ -3,7 +3,7 @@ import { transpose, readScore, keyLabel, type Piece, type Song } from './music'
 import worker from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 
 type Marker = { x: number; y: number; h: number; t: number }
-async function engrave(el: HTMLElement, xml: string, piece: Piece, zoom: number, example = false) {
+export async function engrave(el: HTMLElement, xml: string, piece: Piece, zoom: number, example = false) {
   const { OpenSheetMusicDisplay } = await import('opensheetmusicdisplay')
   const osmd = new OpenSheetMusicDisplay(el, {
     backend: 'svg',
