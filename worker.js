@@ -22,7 +22,7 @@ self.addEventListener('activate', (event) => {
       await self.clients.claim()
       // La navegació necessita el nou worker actiu. No en bloquegem l’activació.
       for (const page of pages) {
-        if (page.url === self.registration.scope + '?faristol=1')
+        if (page.url === self.registration.scope + '?partitures=2')
           page.navigate(page.url).catch(() => {})
       }
     })(),

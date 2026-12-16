@@ -52,7 +52,8 @@ if (
   location.search === '?lectura=1' ||
   location.search === '?impressio=1' ||
   location.search === '?recorda=1' ||
-  location.search === '?faristol=1'
+  location.search === '?faristol=1' ||
+  location.search === '?partitures=2'
 )
   history.replaceState(null, '', location.pathname + location.hash)
 if (import.meta.env.PROD && location.protocol !== 'file:' && 'serviceWorker' in navigator)
