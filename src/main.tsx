@@ -45,7 +45,12 @@ const tabs = ['Cançoner', 'Misses', 'Progressions'],
   icons = [BookOpen, CalendarDays, Piano]
 const err = (e: unknown) => (e instanceof Error ? e.message : 'S’ha produït un error.')
 const importRequested = location.search === '?importa=1'
-if (importRequested || location.search === '?repertori=1' || location.search === '?pdf=1')
+if (
+  importRequested ||
+  location.search === '?repertori=1' ||
+  location.search === '?pdf=1' ||
+  location.search === '?lectura=1'
+)
   history.replaceState(null, '', location.pathname + location.hash)
 if (import.meta.env.PROD && location.protocol !== 'file:' && 'serviceWorker' in navigator)
   navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(() => {})

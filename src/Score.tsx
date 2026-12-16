@@ -28,7 +28,8 @@ export async function engrave(el: HTMLElement, xml: string, piece: Piece, zoom: 
     PageRightMargin: 1.3,
     ChordSymbolTextHeight: 2.1,
     ChordSymbolYAlignment: true,
-    LyricsHeight: 1.9,
+    ChordSymbolYOffset: 0.8,
+    LyricsHeight: 2,
     MinimumDistanceBetweenSystems: 8,
     MinSkyBottomDistBetweenSystems: 5,
   })
