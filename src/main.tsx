@@ -45,7 +45,7 @@ const tabs = ['Cançoner', 'Misses', 'Progressions'],
   icons = [BookOpen, CalendarDays, Piano]
 const err = (e: unknown) => (e instanceof Error ? e.message : 'S’ha produït un error.')
 const importRequested = location.search === '?importa=1'
-if (importRequested || location.search === '?repertori=1')
+if (importRequested || location.search === '?repertori=1' || location.search === '?pdf=1')
   history.replaceState(null, '', location.pathname + location.hash)
 if (import.meta.env.PROD && location.protocol !== 'file:' && 'serviceWorker' in navigator)
   navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(() => {})
@@ -416,6 +416,19 @@ function App({ session, leave }: { session: Session; leave: () => void }) {
               change={change}
               edit={() => showEdit(song)}
               add={() => open(masses.length ? 'add' : 'new')}
+              pdf={(chords) =>
+                run('Maquetant la partitura…', async () => {
+                  const { scorePDF } = await import('./scorePDF')
+                  const file = await scorePDF(song, chords)
+                  download(
+                    file,
+                    [song.ref, song.title]
+                      .filter(Boolean)
+                      .join(' - ')
+                      .replace(/[\\/:*?"<>|]/g, '-') + '.pdf',
+                  )
+                })
+              }
               print={(chords) =>
                 run('Preparant la impressió…', () =>
                   dossier(song.title, [{ song, moment: song.moment, note: song.notes }], chords),

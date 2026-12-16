@@ -11,6 +11,7 @@ import {
   Pause,
   Play,
   Printer,
+  Download,
   Repeat2,
   RotateCcw,
   SkipBack,
@@ -43,6 +44,7 @@ type Props = {
   change: (s: Song) => void
   edit: () => void
   add: () => void
+  pdf: (chords: boolean) => Promise<void>
   print: (chords: boolean) => void
   perform: boolean
   focus: () => void
@@ -66,6 +68,7 @@ export function Reader({
   edit,
   add,
   print,
+  pdf,
   perform,
   focus,
   side,
@@ -75,6 +78,7 @@ export function Reader({
   setSound,
 }: Props) {
   const p = useMemo(() => (song.xml ? readScore(song.xml) : undefined), [song.xml])
+  const [exporting, setExporting] = useState(false)
   const [chords, setChords] = useState(true),
     [zoom, setZoom] = useState(100),
     [volume, setVolume] = useState(0.8)
@@ -188,6 +192,24 @@ export function Reader({
               <h1>{song.title}</h1>
             </div>
             <div className="row actions">
+              {(p || song.pdf) && (
+                <button
+                  className="btn pdfButton"
+                  aria-label="Descarrega el PDF"
+                  title="Descarrega el PDF"
+                  disabled={exporting}
+                  onClick={async () => {
+                    setExporting(true)
+                    try {
+                      await pdf(chords)
+                    } finally {
+                      setExporting(false)
+                    }
+                  }}
+                >
+                  <Download /> PDF
+                </button>
+              )}
               <button className="btn pale" aria-label="Afegeix a missa" title="Afegeix a missa" onClick={add}>
                 <ListPlus />
                 <span>Afegeix a missa</span>
@@ -273,7 +295,11 @@ export function Reader({
           </div>
         </>
       )}
-      {player.loading && <div role="status" className="toast">Carregant l’orgue de tubs…</div>}
+      {player.loading && (
+        <div role="status" className="toast">
+          Carregant l’orgue de tubs…
+        </div>
+      )}
       <div className="sheetScroll" ref={scroll}>
         {perform && sequence?.note && <div className="cue">{sequence.note}</div>}
         <section className="paper">
@@ -409,7 +435,15 @@ export function Reader({
                   onChange={(x) => setSound(x as Sound)}
                 />
               </label>
-              {sound !== 'Piano' && <small>{sound === 'Orgue litúrgic' ? 'Orgue de tubs amb la melodia destacada i els acords més suaus.' : sound === 'Orgue suau' ? 'Registre dolç per a salms i acompanyament del cant.' : 'Registre brillant per a entrades i finals solemnes.'}</small>}
+              {sound !== 'Piano' && (
+                <small>
+                  {sound === 'Orgue litúrgic'
+                    ? 'Orgue de tubs amb la melodia destacada i els acords més suaus.'
+                    : sound === 'Orgue suau'
+                      ? 'Registre dolç per a salms i acompanyament del cant.'
+                      : 'Registre brillant per a entrades i finals solemnes.'}
+                </small>
+              )}
             </>
           )}
           {panel === 'Volum' && (

@@ -1449,3 +1449,17 @@ audio {
 .entry .primary {width:100%;font-size:16px;min-height:48px}
 .syncWarning {display:flex;gap:10px;align-items:center;justify-content:center; flex-wrap:wrap;font-size:14px}
 .syncWarning button {text-decoration:underline}
+
+.actions .pdfButton {
+  color: var(--deep);
+  background: white;
+  border: 1px solid #b1c8bf;
+  gap: 6px;
+  padding: 0 12px;
+}
+@media (max-width: 640px) {
+  .heading.row { flex-wrap: wrap; }
+  .heading .grow { flex-basis: 185px; }
+  .heading .actions { margin-left: auto; }
+  .heading .actions .pdfButton { width: auto; padding: 0 8px; }
+}

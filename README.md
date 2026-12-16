@@ -10,6 +10,10 @@ Cançoner litúrgic interactiu i assistent musical per a organistes. Aplicació 
 4. A **Misses**, crea una celebració i afegeix els cants. Pots moure’ls, repetir-los i anotar les estrofes. **Dossier PDF** obre el diàleg d’impressió. Tria A4, desactiva les capçaleres del navegador i escull Desar en PDF. En **Mode missa**, passa de cant amb les fletxes i de pàgina amb Av Pàg i Re Pàg. La pantalla completa i el bloqueig del repòs depenen del navegador.
 5. A **Progressions**, tria una cadència o un enllaç, la tònica, el mode i el tempo. Selecciona els acords per veure la posició de les notes al teclat.
 
+## Descarrega una partitura
+
+Obre un cant i prem **PDF** al costat del títol. Cantus genera un A4 amb la referència, el títol, l’autoria i els números de pàgina. Per als MusicXML respecta la tonalitat de treball i el botó **Acords**, manté els pentagrames de cada sistema junts i distribueix els blocs llargs de lletra en columnes. El zoom de pantalla no afecta la descàrrega. Per als PDF importats, emmarca les pàgines amb la capçalera del cant. L’original continua disponible a **Opcions del cant**.
+
 ## Importa un repertori
 
 A **Importa partitures**, selecciona el ZIP sense descomprimir-lo. S’afegeixen els documents MusicXML i XML i s’ometen els que ja tenen el mateix contingut al cançoner. Les misses i els cants existents es conserven.
@@ -58,4 +62,4 @@ Per comprovar la PWA de producció, executa `npm run build` i després `npm run 
 
 A **Settings → Pages → Build and deployment**, tria **GitHub Actions** com a origen. El flux de publicació de la branca main comprova el projecte amb Node 24, compila i publica només el contingut de dist. També es pot llançar manualment des d’Actions.
 
-React i TypeScript per a la interfície, OpenSheetMusicDisplay per a la notació, PDF.js per als documents, fflate per als fitxers comprimits, Lucide per a les icones, Inter i Source Serif 4 per a la tipografia. Els recursos s’inclouen a la compilació.
+React i TypeScript per a la interfície, OpenSheetMusicDisplay per a la notació, PDF.js per a la lectura i pdf-lib per a la descàrrega de partitures, fflate per als fitxers comprimits, Lucide per a les icones, Inter i Source Serif 4 per a la tipografia. Els recursos s’inclouen a la compilació.
