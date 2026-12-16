@@ -1033,6 +1033,16 @@ audio {
     position: static;
     width: 100%;
   }
+  #printout.scorePages canvas {
+    max-height: none;
+    height: 296.8mm;
+    width: 100%;
+    object-fit: contain;
+    print-color-adjust: exact;
+  }
+  #printout.scorePages canvas + canvas {
+    break-before: page;
+  }
   #printout canvas {
     max-height: 245mm;
     object-fit: contain;
