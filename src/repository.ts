@@ -33,10 +33,38 @@ async function request(path: string, parts: BlobPart[]) {
   return response
 }
 
-export async function connect(password: string) {
-  const token = await (await request('/login', [password])).text()
+export const sessionKey = 'cantus:shared:session'
+
+export function forget() {
+  try {
+    localStorage.removeItem(sessionKey)
+  } catch { /* Storage is disabled. */ }
+}
+
+export function savedToken() {
+  try {
+    return localStorage.getItem(sessionKey)
+  } catch {
+    return null
+  }
+}
+
+export async function connect(password: string, remember = false) {
+  const token = await (await request(remember ? '/login?remember=1' : '/login', [password])).text()
+  const session = await resume(token)
+  if (remember) {
+    try {
+      localStorage.setItem(sessionKey, token)
+    } catch {
+      throw Error('Aquest navegador no permet recordar la sessió. Desmarca la casella per entrar.')
+    }
+  } else forget()
+  return session
+}
+
+export async function resume(token: string) {
   const expiry = Number(token.split('.')[0])
-  if (!Number.isFinite(expiry) || expiry < Date.now()) throw Error('No s’ha pogut obrir la sessió.')
+  if (!Number.isFinite(expiry) || expiry <= Date.now()) throw new Failure(401, 'La sessió ha caducat. Torna a entrar.')
   const read = async () => {
     const res = await request('/read', [token + '\n'])
     const revision = res.headers.get('X-Revision')

@@ -26,7 +26,7 @@ import { type Library, type Song, moments, seasons, transpose } from './music'
 import { backup, download, previousLibrary, parseFile, restore } from './store'
 import { readCollection } from './catalog'
 import { Entry } from './Entry'
-import type { Session } from './repository'
+import { Failure, forget, resume, savedToken, sessionKey, type Session } from './repository'
 import { useShared } from './useShared'
 import { Reader } from './Reader'
 import { dossier, printScore } from './Score'
@@ -50,7 +50,8 @@ if (
   location.search === '?repertori=1' ||
   location.search === '?pdf=1' ||
   location.search === '?lectura=1' ||
-  location.search === '?impressio=1'
+  location.search === '?impressio=1' ||
+  location.search === '?recorda=1'
 )
   history.replaceState(null, '', location.pathname + location.hash)
 if (import.meta.env.PROD && location.protocol !== 'file:' && 'serviceWorker' in navigator)
@@ -928,6 +929,31 @@ function App({ session, leave }: { session: Session; leave: () => void }) {
 }
 function Cantus() {
   const [session, enter] = useState<Session>()
-  return session ? <App session={session} leave={() => enter(undefined)} /> : <Entry enter={enter} />
+  const [restoring, setRestoring] = useState(() => !!savedToken())
+  useEffect(() => {
+    let active = true
+    const token = savedToken()
+    if (token) {
+      resume(token).then((s) => {
+        if (active && savedToken() === token) enter(s)
+      }).catch((err) => {
+        if (err instanceof Failure && err.status === 401 && savedToken() === token) forget()
+      }).finally(() => { if (active) setRestoring(false) })
+    } else setRestoring(false)
+    const changed = (event: StorageEvent) => {
+      if ((event.key === sessionKey || event.key === null) && !event.newValue) enter(undefined)
+    }
+    window.addEventListener('storage', changed)
+    return () => {
+      active = false
+      window.removeEventListener('storage', changed)
+    }
+  }, [])
+  if (restoring) return <main className="entry"><section role="status">Obrint el repertori…</section></main>
+  function leave() {
+    forget()
+    enter(undefined)
+  }
+  return session ? <App session={session} leave={leave} /> : <Entry enter={enter} />
 }
 createRoot(document.getElementById('root')!).render(<Cantus />)
