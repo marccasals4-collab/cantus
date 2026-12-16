@@ -23,7 +23,8 @@ export function Entry({ enter }: { enter: (session: Session) => void }) {
             wait(true)
             fail('')
             try {
-              const session = await connect(String(new FormData(form).get('password')))
+              const data = new FormData(form)
+              const session = await connect(String(data.get('password')), data.has('remember'))
               form.reset()
               enter(session)
             } catch (err) {
@@ -53,6 +54,10 @@ export function Entry({ enter }: { enter: (session: Session) => void }) {
               {visible ? <EyeOff /> : <Eye />}
             </button>
           </div>
+          <label className="remember">
+            <input type="checkbox" name="remember" disabled={pending} />
+            Recorda’m durant 30 dies
+          </label>
           {error && <p role="alert">{error}</p>}
           <button type="submit" className="btn primary" disabled={pending}>
             {pending ? 'Obrint el repertori…' : 'Entra a Cantus'}

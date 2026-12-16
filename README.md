@@ -22,7 +22,7 @@ Es pot incloure un fitxer opcional `repertori.json` a l’arrel del ZIP amb `ver
 
 ## Accés i dades compartides
 
-Totes les persones amb la contrasenya tenen els mateixos permisos de lectura i escriptura sobre les partitures i les misses. La sessió només es manté en memòria i dura un màxim de 10 hores. Per sortir, utilitza **Configuració → Tanca la sessió**. Cal connexió per entrar i desar canvis. En cas de pèrdua de connexió, el repertori carregat continua disponible mentre dura la sessió.
+Totes les persones amb la contrasenya tenen els mateixos permisos de lectura i escriptura sobre les partitures i les misses. Per defecte, la sessió dura fins a 10 hores i es tanca en recarregar la pàgina. En un dispositiu personal, **Recorda’m durant 30 dies** conserva al navegador una sessió signada amb caducitat fixa sense desar la contrasenya. Per sortir, utilitza **Configuració → Tanca la sessió**. Cal connexió per entrar i desar canvis. En cas de pèrdua de connexió, el repertori carregat continua disponible mentre dura la sessió.
 
 Els canvis de repertori, misses, preferits, tonalitat i tempo es desen al servidor. Abans de tancar espera que desaparegui **Desant…**. Cantus comprova si hi ha canvis quan hi tornes i periòdicament fora del mode missa. Pots actualitzar manualment des de **Configuració**. En cas d’edició simultània, baixa els teus canvis abans d’actualitzar. El servidor rebutja les escriptures sobre una versió que ha canviat.
 

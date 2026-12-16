@@ -113,7 +113,14 @@ export function useShared(session: Session, paused: boolean, leave: () => void) 
       else void refresh()
     }
     const timer = setInterval(tick, 45000)
-    const expiry = setTimeout(leave, Math.max(0, session.expiry - Date.now()))
+    // A 30-day delay exceeds the browser's signed 32-bit timer limit.
+    let expiry: ReturnType<typeof setTimeout>
+    const schedule = () => {
+      const remaining = session.expiry - Date.now()
+      if (remaining <= 0) leave()
+      else expiry = setTimeout(schedule, Math.min(remaining, 2147483647))
+    }
+    schedule()
     const protect = (e: BeforeUnloadEvent) => {
       if (sync.dirty) {
         e.preventDefault()
