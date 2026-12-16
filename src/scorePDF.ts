@@ -12,7 +12,7 @@ const ink = rgb(0.08, 0.22, 0.19),
   gold = rgb(0.67, 0.52, 0.25),
   black = rgb(0, 0, 0)
 type System = { top: number; bottom: number; nodes: SVGGraphicsElement[] }
-type Layout = { systems: System[]; left: number; scale: number; ends: number[] }
+type Layout = { systems: System[]; left: number; span: number; scale: number; ends: number[] }
 
 function arrange(
   svg: SVGSVGElement,
@@ -52,9 +52,9 @@ function arrange(
     const ratio = scale * (1 - i / 100)
     if (ratio < 0.419) break
     const compact = pages(ratio)
-    if (compact.length < ends.length) return { systems, left, scale: ratio, ends: compact }
+    if (compact.length < ends.length) return { systems, left, span: right - left, scale: ratio, ends: compact }
   }
-  return { systems, left, scale, ends }
+  return { systems, left, span: right - left, scale, ends }
 }
 
 export async function scorePDF(song: Song, chords = true) {
@@ -250,7 +250,19 @@ export async function scorePDF(song: Song, chords = true) {
         const compact = await compose(1280)
         if (compact.ends.length < layout.ends.length && compact.scale >= 0.404) layout = compact
       }
-      const { scale: k, systems, left, ends } = layout
+      const { scale, systems, left, span, ends } = layout
+      // Enlarge evenly without moving any page turns or crowding the verses.
+      // Keep at least 9 mm at each side and 14 pt between blocks.
+      let k = Math.min(scale * 1.06, (width - 52) / span)
+      let from = 0
+      for (const [i, end] of ends.entries()) {
+        const music = systems.slice(from, end).reduce((a, s) => a + s.bottom - s.top, 0)
+        const verses = blocks.slice(Math.max(0, from - systems.length), Math.max(0, end - systems.length))
+        const room = bottom - (i ? 67 : header) - 14 * (end - from - 1)
+        if (music) k = Math.min(k, (room - verses.reduce((a, b) => a + b.height, 0)) / music)
+        from = end
+      }
+      const musicMargin = Math.max(26, margin - (k - scale) * span / 2)
       let start = 0
       for (const [i, end] of ends.entries()) {
         const page = await frame(i, ends.length)
@@ -263,7 +275,7 @@ export async function scorePDF(song: Song, chords = true) {
           extras.reduce((a, b) => a + b.height, 0) -
           section.reduce((a, s) => a + (s.bottom - s.top) * k, 0)
         const gap = Math.min(53, spare / Math.max(1, section.length + extras.length - 1))
-        const x = margin - left * k
+        const x = musicMargin - left * k
         for (const s of section) {
           const origin = y - s.top * k
           for (const node of s.nodes) {

@@ -51,7 +51,8 @@ if (
   location.search === '?pdf=1' ||
   location.search === '?lectura=1' ||
   location.search === '?impressio=1' ||
-  location.search === '?recorda=1'
+  location.search === '?recorda=1' ||
+  location.search === '?faristol=1'
 )
   history.replaceState(null, '', location.pathname + location.hash)
 if (import.meta.env.PROD && location.protocol !== 'file:' && 'serviceWorker' in navigator)
