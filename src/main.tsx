@@ -29,7 +29,7 @@ import { Entry } from './Entry'
 import type { Session } from './repository'
 import { useShared } from './useShared'
 import { Reader } from './Reader'
-import { dossier } from './Score'
+import { dossier, printScore } from './Score'
 import { Cover, Icon, Logo, Modal, Select } from './ui'
 import { Planner, Progressions, MassForm, makeSlot, dateOf } from './Sections'
 import type { Sound } from './audio'
@@ -49,7 +49,8 @@ if (
   importRequested ||
   location.search === '?repertori=1' ||
   location.search === '?pdf=1' ||
-  location.search === '?lectura=1'
+  location.search === '?lectura=1' ||
+  location.search === '?impressio=1'
 )
   history.replaceState(null, '', location.pathname + location.hash)
 if (import.meta.env.PROD && location.protocol !== 'file:' && 'serviceWorker' in navigator)
@@ -436,7 +437,7 @@ function App({ session, leave }: { session: Session; leave: () => void }) {
               }
               print={(chords) =>
                 run('Preparant la impressió…', () =>
-                  dossier(song.title, [{ song, moment: song.moment, note: song.notes }], chords),
+                  printScore(song, chords),
                 )
               }
               perform={perform}
@@ -699,7 +700,7 @@ function App({ session, leave }: { session: Session; leave: () => void }) {
                   onClick={() => {
                     close()
                     run('Preparant la impressió…', () =>
-                      dossier(song.title, [{ song, moment: song.moment, note: song.notes }]),
+                      printScore(song),
                     )
                   }}
                 >

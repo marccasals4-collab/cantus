@@ -63,7 +63,7 @@ export async function engrave(el: HTMLElement, xml: string, piece: Piece, zoom: 
   return { marks, systems }
 }
 
-async function renderPdf(el: HTMLElement, pdf: Blob, cancelled: () => boolean) {
+async function renderPdf(el: HTMLElement, pdf: Blob, cancelled: () => boolean, printing = false) {
   const pdfjs = await import('pdfjs-dist')
   pdfjs.GlobalWorkerOptions.workerSrc = worker
   const doc = await pdfjs.getDocument({ data: await pdf.arrayBuffer(), isEvalSupported: false }).promise
@@ -74,7 +74,7 @@ async function renderPdf(el: HTMLElement, pdf: Blob, cancelled: () => boolean) {
         canvas = document.createElement('canvas')
       const view = page.getViewport({ scale: 1 })
       const viewport = page.getViewport({
-        scale: Math.min(1800 / view.width, Math.sqrt(100e6 / doc.numPages / view.width / view.height)),
+        scale: Math.min(printing ? 300 / 72 : 1800 / view.width, Math.sqrt(100e6 / doc.numPages / view.width / view.height)),
       })
       canvas.width = viewport.width
       canvas.height = viewport.height
@@ -172,6 +172,35 @@ export function Score({ song, piece, zoom, chords, pos, playing, seek }: Props) 
     </div>
   )
 }
+// The score PDF already includes its own margins, heading and page numbers.
+// Render it locally so printing works even when Firefox downloads PDF links.
+export async function printScore(song: Song, chords = true) {
+  const { scorePDF } = await import('./scorePDF')
+  const file = await scorePDF(song, chords)
+  const out = document.createElement('article')
+  out.id = 'printout'
+  out.className = 'scorePages'
+  await renderPdf(out, file, () => false, true)
+  const style = document.createElement('style')
+  style.textContent = '@media print { @page { size: A4; margin: 0 } }'
+  out.append(style)
+  const old = document.title
+  const cleanup = () => {
+    window.removeEventListener('afterprint', cleanup)
+    out.remove()
+    document.title = old
+  }
+  document.body.append(out)
+  document.title = [song.ref, song.title].filter(Boolean).join(' - ')
+  window.addEventListener('afterprint', cleanup)
+  try {
+    window.print()
+  } catch (error) {
+    cleanup()
+    throw error
+  }
+}
+
 // Preparar sistemes sencers perquè el navegador no talli pentagrames entre pàgines.
 export async function dossier(
   title: string,
