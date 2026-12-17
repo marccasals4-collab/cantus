@@ -47,7 +47,8 @@ type Props = {
   pdf: (chords: boolean) => Promise<void>
   print: (chords: boolean) => void
   perform: boolean
-  focus: () => void
+  focus: (chords?: boolean) => void
+  stand?: (chords:boolean)=>void
   side: boolean
   toggleSide: () => void
   sequence?: {
@@ -71,6 +72,7 @@ export function Reader({
   pdf,
   perform,
   focus,
+  stand,
   side,
   toggleSide,
   sequence,
@@ -155,13 +157,14 @@ export function Reader({
     <main className={'reader' + (perform ? ' performing' : '')}>
       {perform ? (
         <div className="performanceTop row">
-          <Icon title="Surt del mode missa" onClick={focus}>
+          <Icon title="Surt del mode missa" onClick={()=>focus()}>
             <X />
           </Icon>
           <div className="grow">
             <small>{sequence?.title || song.moment}</small>
             <h3>{song.title}</h3>
           </div>
+          {stand && <Icon title="Faristol" onClick={()=>stand(chords)}><Maximize2 /></Icon>}
           {p && <strong>{keyLabel(p, song.shift)}</strong>}
           <Icon title="Allunya" onClick={() => setZoom(Math.max(60, zoom - 10))}>
             <ZoomOut />
@@ -214,7 +217,7 @@ export function Reader({
                 <ListPlus />
                 <span>Afegeix a missa</span>
               </button>
-              <button className="btn primary" title="Mode missa" onClick={focus}>
+              <button className="btn primary" title="Mode missa" onClick={()=>focus(chords)}>
                 <Maximize2 />
                 <span>Mode missa</span>
               </button>

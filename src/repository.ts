@@ -1,3 +1,5 @@
+import { android, send } from './device'
+import { seal, unseal } from './vault'
 import { archive, restore } from './store'
 import type { Library } from './music'
 
@@ -16,7 +18,7 @@ async function request(path: string, parts: BlobPart[]) {
   if (body.size > 90000000) throw new Failure(413, 'El repertori comprimit supera els 90 MB.')
   let response: Response
   try {
-    response = await fetch(url + path, {
+    response = android ? await send(path, parts) : await fetch(url + path, {
       method: 'POST',
       credentials: 'omit',
       cache: 'no-store',
@@ -35,13 +37,15 @@ async function request(path: string, parts: BlobPart[]) {
 
 export const sessionKey = 'cantus:shared:session'
 
-export function forget() {
+export async function forget() {
+  if (android) return seal('session', null)
   try {
     localStorage.removeItem(sessionKey)
   } catch { /* Storage is disabled. */ }
 }
 
-export function savedToken() {
+export async function savedToken() {
+  if (android) return (await unseal('session'))?.text() ?? null
   try {
     return localStorage.getItem(sessionKey)
   } catch {
@@ -51,18 +55,41 @@ export function savedToken() {
 
 export async function connect(password: string, remember = false) {
   const token = await (await request(remember ? '/login?remember=1' : '/login', [password])).text()
-  const session = await resume(token)
+  const session = await resume(token, true)
   if (remember) {
     try {
-      localStorage.setItem(sessionKey, token)
+      if (android) await seal('session', new Blob([token]))
+      else localStorage.setItem(sessionKey, token)
     } catch {
       throw Error('Aquest navegador no permet recordar la sessió. Desmarca la casella per entrar.')
     }
-  } else forget()
+  } else await forget()
   return session
 }
 
-export async function resume(token: string) {
+// All writes are serialized so a slow checkpoint cannot replace a newer snapshot.
+let queue = Promise.resolve()
+export function checkpoint(data: Library, revision: string, dirty: boolean) {
+  if (!android) return Promise.resolve()
+  const save = queue.then(async () => {
+    const meta = JSON.stringify({revision, dirty})
+    const prefix = new TextEncoder().encode(meta)
+    if (prefix.length > 255) throw Error('Revisió incorrecta.')
+    await seal('library', new Blob([new Uint8Array([prefix.length]), prefix, await archive(data)]))
+  })
+  queue = save.catch(() => {})
+  return save
+}
+async function localCopy() {
+  await queue
+  const blob = await unseal('library')
+  if (!blob) return
+  const size = new Uint8Array(await blob.slice(0,1).arrayBuffer())[0]
+  const {revision, dirty} = JSON.parse(await blob.slice(1,1+size).text()) as {revision:string;dirty:boolean}
+  return { revision, dirty, data: await restore(blob.slice(1+size)) }
+}
+
+export async function resume(token: string, login = false) {
   const expiry = Number(token.split('.')[0])
   if (!Number.isFinite(expiry) || expiry <= Date.now()) throw new Failure(401, 'La sessió ha caducat. Torna a entrar.')
   const read = async () => {
@@ -77,6 +104,17 @@ export async function resume(token: string) {
   const versions = async (): Promise<string[]> => (await request('/versions', [token + '\n'])).json()
   const previous = async (version: string) =>
     (await request('/backup', [token + ' ' + version + '\n'])).blob()
-  return { read, write, check, versions, previous, expiry, ...(await read()) }
+  const ops = { read, write, check, versions, previous, expiry }
+  const cached = android ? await localCopy() : undefined
+  const fromCache = cached && (!login || cached.dirty)
+  const snapshot = fromCache ? cached : { ...(await read()), dirty: false }
+  if (android) {
+    if (!fromCache) await checkpoint(snapshot.data, snapshot.revision, false)
+    const last = localStorage.getItem('cantus:last')
+    if (last && snapshot.data.songs.some(s => s.id === last)) snapshot.data.selected = last
+    const mass = localStorage.getItem('cantus:mass')
+    if (mass && snapshot.data.masses.some(m => m.id === mass)) snapshot.data.mass = mass
+  }
+  return { ...ops, ...snapshot, fromCache: !!fromCache }
 }
 export type Session = Awaited<ReturnType<typeof connect>>
