@@ -1,6 +1,7 @@
+import { android } from './device'
 import { useEffect, useRef, useState } from 'react'
 import type { Library } from './music'
-import { Failure, type Session } from './repository'
+import { checkpoint, Failure, type Session } from './repository'
 
 export function useShared(session: Session, paused: boolean, leave: () => void) {
   const [data, render] = useState(session.data)
@@ -8,11 +9,11 @@ export function useShared(session: Session, paused: boolean, leave: () => void) 
   const [saving, savingState] = useState(false)
   const [conflict, conflictState] = useState(false)
   const [refreshing, refreshState] = useState(false)
-  const [online, onlineState] = useState(true)
+  const [online, onlineState] = useState(!session.fromCache)
   const sync = useRef({
     data,
     revision: session.revision,
-    dirty: false,
+    dirty: session.dirty,
     writing: false,
     conflict: false,
     paused,
@@ -23,6 +24,7 @@ export function useShared(session: Session, paused: boolean, leave: () => void) 
   }).current
   sync.paused = paused
   function fail(e: unknown) {
+    if (e instanceof Failure && e.status === 0) onlineState(false)
     if (e instanceof Failure && e.status === 401) return leave()
     if (e instanceof Failure && e.status === 409) {
       sync.conflict = true
@@ -37,7 +39,10 @@ export function useShared(session: Session, paused: boolean, leave: () => void) 
     try {
       while (sync.dirty && !sync.disposed) {
         const serial = sync.serial
-        sync.revision = await session.write(sync.revision, sync.data)
+        const snapshot = sync.data
+        const revision = await session.write(sync.revision, snapshot)
+        sync.revision = revision
+        await checkpoint(sync.data, revision, sync.serial !== serial)
         sync.dirty = sync.serial !== serial
         onlineState(true)
         warn('')
@@ -56,6 +61,9 @@ export function useShared(session: Session, paused: boolean, leave: () => void) 
     if (!changed) return
     sync.dirty = true
     sync.serial++
+    if (android) {
+      void checkpoint(next, sync.revision, true).catch(fail)
+    }
     if (sync.conflict) return
     savingState(true)
     clearTimeout(sync.clock)
@@ -87,6 +95,8 @@ export function useShared(session: Session, paused: boolean, leave: () => void) 
       if (sync.serial !== serial || sync.disposed || (!force && sync.paused)) return
       const fresh = await session.read()
       if (sync.serial !== serial || sync.disposed || (!force && sync.paused)) return
+      await checkpoint(fresh.data, fresh.revision, false)
+      if (sync.serial !== serial || sync.disposed) return
       const { selected, mass } = sync.data
       sync.revision = fresh.revision
       sync.dirty = sync.conflict = false
@@ -110,7 +120,15 @@ export function useShared(session: Session, paused: boolean, leave: () => void) 
   useEffect(() => {
     const tick = () => {
       if (Date.now() >= session.expiry) leave()
+      else if (android && sync.dirty && !sync.paused && !document.hidden) void flush()
       else void refresh()
+    }
+    const disconnect = () => onlineState(false)
+    if (android) {
+      window.addEventListener('online', tick)
+      window.addEventListener('offline', disconnect)
+      document.addEventListener('visibilitychange', tick)
+      if (session.fromCache) tick()
     }
     const timer = setInterval(tick, 45000)
     // A 30-day delay exceeds the browser's signed 32-bit timer limit.
@@ -131,6 +149,9 @@ export function useShared(session: Session, paused: boolean, leave: () => void) 
     window.addEventListener('focus', tick)
     return () => {
       sync.disposed = true
+      window.removeEventListener('online', tick)
+      window.removeEventListener('offline', disconnect)
+      document.removeEventListener('visibilitychange', tick)
       clearInterval(timer)
       clearTimeout(expiry)
       clearTimeout(sync.clock)
@@ -149,6 +170,10 @@ export function useShared(session: Session, paused: boolean, leave: () => void) 
     flush,
     refresh,
     logout: () => {
+      if (android && sync.dirty) {
+        alert('Hi ha canvis locals pendents. Sincronitza’ls o desa’n una còpia i actualitza el repertori abans de sortir.')
+        return
+      }
       if (!sync.dirty || confirm('Queden canvis sense desar. Vols sortir i descartar-los?')) leave()
     },
   }

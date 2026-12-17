@@ -1,3 +1,4 @@
+import { android } from './device'
 import { useState } from 'react'
 import { Eye, EyeOff, LockKeyhole } from 'lucide-react'
 import { Logo } from './ui'
@@ -55,9 +56,10 @@ export function Entry({ enter }: { enter: (session: Session) => void }) {
             </button>
           </div>
           <label className="remember">
-            <input type="checkbox" name="remember" disabled={pending} />
+            <input type="checkbox" name="remember" defaultChecked={android} disabled={pending} />
             Recorda’m durant 30 dies
           </label>
+          {android && <p className="offlineHint">Mantén la sessió per obrir el cançoner sense connexió en aquesta tauleta.</p>}
           {error && <p role="alert">{error}</p>}
           <button type="submit" className="btn primary" disabled={pending}>
             {pending ? 'Obrint el repertori…' : 'Entra a Cantus'}

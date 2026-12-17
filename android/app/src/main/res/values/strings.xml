@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Cantus</string>
+    <string name="title_activity_main">Cantus</string>
+    <string name="package_name">cat.cantus.faristol</string>
+    <string name="custom_url_scheme">cat.cantus.faristol</string>
+</resources>

@@ -1,3 +1,4 @@
+import { android, saveDocument } from './device'
 import { unzipSync, zipSync, strFromU8, strToU8 } from 'fflate'
 import { blank, fromXML, readScore, type Library, type Song } from './music'
 import { validLabels } from './catalog'
@@ -16,6 +17,7 @@ export async function previousLibrary(): Promise<Library | undefined> {
   })
 }
 export function download(data: Blob, name: string) {
+  if (android) return saveDocument(data, name).catch(() => alert('No s’ha pogut desar el fitxer.'))
   const url = URL.createObjectURL(data)
   const a = document.createElement('a')
   a.href = url

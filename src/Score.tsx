@@ -1,3 +1,4 @@
+import { android, saveDocument } from './device'
 import { useEffect, useRef, useState } from 'react'
 import { transpose, readScore, keyLabel, type Piece, type Song } from './music'
 import worker from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
@@ -177,6 +178,7 @@ export function Score({ song, piece, zoom, chords, pos, playing, seek }: Props) 
 export async function printScore(song: Song, chords = true) {
   const { scorePDF } = await import('./scorePDF')
   const file = await scorePDF(song, chords)
+  if (android) return saveDocument(file, song.title + '.pdf', true)
   const out = document.createElement('article')
   out.id = 'printout'
   out.className = 'scorePages'
@@ -207,6 +209,18 @@ export async function dossier(
   items: { song: Song; moment: string; note: string }[],
   chords = true,
 ) {
+  if (android) {
+    const { PDFDocument } = await import('pdf-lib')
+    const { scorePDF } = await import('./scorePDF')
+    const book = await PDFDocument.create()
+    for (const { song } of items) {
+      if (!song.xml && !song.pdf) continue
+      const part = await PDFDocument.load(await (await scorePDF(song, chords)).arrayBuffer())
+      for (const page of await book.copyPages(part, part.getPageIndices())) book.addPage(page)
+    }
+    if (!book.getPageCount()) throw Error('Aquesta missa només conté àudio.')
+    return saveDocument(new Blob([await book.save() as BlobPart], { type:'application/pdf' }), title + '.pdf', true)
+  }
   const out = document.createElement('article')
   out.id = 'printout'
   document.body.appendChild(out)

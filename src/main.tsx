@@ -25,6 +25,8 @@ import {
 import { type Library, type Song, moments, seasons, transpose } from './music'
 import { backup, download, previousLibrary, parseFile, restore } from './store'
 import { readCollection } from './catalog'
+import { Stand } from './Stand'
+import { android, reading } from './device'
 import { Entry } from './Entry'
 import { Failure, forget, resume, savedToken, sessionKey, type Session } from './repository'
 import { useShared } from './useShared'
@@ -44,6 +46,7 @@ const normalize = (s: string) =>
 const tabs = ['Cançoner', 'Misses', 'Progressions'],
   icons = [BookOpen, CalendarDays, Piano]
 const err = (e: unknown) => (e instanceof Error ? e.message : 'S’ha produït un error.')
+if (android) document.documentElement.classList.add('native')
 const importRequested = location.search === '?importa=1'
 if (
   importRequested ||
@@ -56,7 +59,7 @@ if (
   location.search === '?partitures=2'
 )
   history.replaceState(null, '', location.pathname + location.hash)
-if (import.meta.env.PROD && location.protocol !== 'file:' && 'serviceWorker' in navigator)
+if (!android && import.meta.env.PROD && location.protocol !== 'file:' && 'serviceWorker' in navigator)
   navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(() => {})
 
 function App({ session, leave }: { session: Session; leave: () => void }) {
@@ -71,6 +74,9 @@ function App({ session, leave }: { session: Session; leave: () => void }) {
   const [modal, open] = useState(importRequested ? 'import' : ''),
     [draft, edit] = useState<Song>(),
     [adding, add] = useState(false)
+  const [stand, displayStand] = useState(false)
+  const [showChords, setChords] = useState(true)
+  const [startPage, startFrom] = useState<'first'|'last'|'resume'>('resume')
   const [perform, focus] = useState(false),
     [slot, index] = useState(-1),
     [sound, setSound] = useState<Sound>('Orgue litúrgic')
@@ -90,6 +96,11 @@ function App({ session, leave }: { session: Session; leave: () => void }) {
   const mass = masses.find((m) => m.id === data.mass) ?? masses[0]
   const entry = slot >= 0 ? mass?.slots[slot] : undefined
   const song = songs.find((s) => s.id === (entry?.songId || selected)) || songs[0]
+  useEffect(() => {
+    if (!android) return
+    if (selected) localStorage.setItem('cantus:last', selected)
+    if (mass) localStorage.setItem('cantus:mass', mass.id)
+  }, [selected, mass?.id])
   const groups = [...new Set(songs.map((s) => s.collection).filter((v): v is string => !!v))]
   const instruments = [...new Set(songs.map((s) => s.forces).filter((v): v is string => !!v))]
   const matches = songs.filter(
@@ -190,12 +201,23 @@ function App({ session, leave }: { session: Session; leave: () => void }) {
       document.removeEventListener('visibilitychange', visible)
     }
   }, [perform])
-  function performAt(n: number) {
+  useEffect(()=>{
+    if (!android || !perform) return
+    reading(true)
+    const back=()=>{ if(!stand) exit() }
+    window.addEventListener('cantus-back',back)
+    return ()=>{reading(false);window.removeEventListener('cantus-back',back)}
+  },[perform,stand])
+  function performAt(n: number, chords = true) {
+    setChords(chords)
+    startFrom(n<0?'resume':'first')
+    displayStand(android && (n>=0 || !!song?.pdf || !!song?.xml))
     index(n)
     focus(true)
-    document.documentElement.requestFullscreen?.().catch(() => {})
+    if (!android) document.documentElement.requestFullscreen?.().catch(() => {})
   }
   function exit() {
+    displayStand(false)
     focus(false)
     index(-1)
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {})
@@ -400,7 +422,7 @@ function App({ session, leave }: { session: Session; leave: () => void }) {
           </div>
         </header>
       )}
-      {problem && (
+      {problem && !stand && (
         <div className="warning syncWarning" role="alert">
           {problem}
           {!conflict && <button onClick={flush}>Torna a desar</button>}
@@ -408,7 +430,18 @@ function App({ session, leave }: { session: Session; leave: () => void }) {
           <button onClick={() => refresh(true)}>Actualitza</button>
         </div>
       )}
-      {(tab === 0 || perform) && (
+      {stand && song ? <Stand
+          song={song}
+          chords={showChords}
+          previous={slot>0}
+          following={entry ? songs.find(s=>s.id===mass.slots[slot+1]?.songId) : undefined}
+          moment={entry && (slot+1)+' / '+mass.slots.length+' · '+entry.moment}
+          note={entry?.note}
+          start={startPage}
+          move={(n)=>{ startFrom(n>0?'first':'last');index(slot+n) }}
+          close={exit}
+          rehearse={()=>displayStand(false)}
+        /> : (tab === 0 || perform) && (
         <div className="desk">
           {!perform && (
             <>
@@ -444,7 +477,8 @@ function App({ session, leave }: { session: Session; leave: () => void }) {
                 )
               }
               perform={perform}
-              focus={() => (perform ? exit() : performAt(-1))}
+              focus={(chords) => (perform ? exit() : performAt(-1, chords))}
+              stand={android ? chords=>{setChords(chords);startFrom('resume');displayStand(true)} : undefined}
               side={side}
               toggleSide={() => toggle(!side)}
               sound={sound}
@@ -897,10 +931,10 @@ function App({ session, leave }: { session: Session; leave: () => void }) {
             </button>
           )}
           <h3>Accés</h3>
-          <p>
+          {android ? <p>Amb «Recorda’m durant 30 dies» pots tornar a obrir el repertori sense cobertura fins que caduqui la sessió. Les anotacions es queden en aquest dispositiu. Els canvis del repertori se sincronitzen en recuperar la connexió. Per sortir del faristol, toca el centre i després «Surt».</p> : <p>
             Cal connexió per entrar i desar canvis. Pots continuar llegint les partitures ja obertes si perds
             la connexió. Cada sessió dura un màxim de 10 hores.
-          </p>
+          </p>}
           {install && (
             <button
               className="btn pale"
@@ -931,17 +965,21 @@ function App({ session, leave }: { session: Session; leave: () => void }) {
 }
 function Cantus() {
   const [session, enter] = useState<Session>()
-  const [restoring, setRestoring] = useState(() => !!savedToken())
+  const [restoring, setRestoring] = useState(true)
   useEffect(() => {
     let active = true
-    const token = savedToken()
-    if (token) {
-      resume(token).then((s) => {
-        if (active && savedToken() === token) enter(s)
-      }).catch((err) => {
-        if (err instanceof Failure && err.status === 401 && savedToken() === token) forget()
-      }).finally(() => { if (active) setRestoring(false) })
-    } else setRestoring(false)
+    async function start() {
+      const token = await savedToken()
+      if (!token) return
+      try {
+        const s = await resume(token)
+        if (active && (await savedToken()) === token) enter(s)
+      } catch (err) {
+        if (err instanceof Failure && err.status === 401 && (await savedToken()) === token) await forget()
+        else if (android) alert('No s’ha pogut obrir la còpia local. Torna a entrar amb connexió.')
+      }
+    }
+    start().catch(() => {}).finally(() => { if (active) setRestoring(false) })
     const changed = (event: StorageEvent) => {
       if ((event.key === sessionKey || event.key === null) && !event.newValue) enter(undefined)
     }
@@ -953,7 +991,7 @@ function Cantus() {
   }, [])
   if (restoring) return <main className="entry"><section role="status">Obrint el repertori…</section></main>
   function leave() {
-    forget()
+    void forget().catch(() => alert('No s’ha pogut eliminar la sessió local.'))
     enter(undefined)
   }
   return session ? <App session={session} leave={leave} /> : <Entry enter={enter} />
