@@ -246,7 +246,16 @@ export function Stand({song,following,chords,moment,note,slotId,previous,start,m
     }
     window.addEventListener('keydown',key)
     window.addEventListener('cantus-back',back)
-    return ()=>{window.removeEventListener('keydown',key);window.removeEventListener('cantus-back',back)}
+    const next=()=>{if(sheet || error)turn(1)}
+    const previous=()=>{if(sheet || error)turn(-1)}
+    window.addEventListener('cantus-next',next)
+    window.addEventListener('cantus-previous',previous)
+    return ()=>{
+      window.removeEventListener('keydown',key)
+      window.removeEventListener('cantus-back',back)
+      window.removeEventListener('cantus-next',next)
+      window.removeEventListener('cantus-previous',previous)
+    }
   })
   const slots:number[]=[]
   for(let n=Math.max(first-1,0);n<=Math.min(count-1,last+(spread?2:1));n++)slots.push(n)

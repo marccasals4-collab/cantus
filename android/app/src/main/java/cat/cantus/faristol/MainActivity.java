@@ -1,6 +1,7 @@
 package cat.cantus.faristol;
 
 import android.os.Bundle;
+import android.view.KeyEvent;
 import android.view.WindowManager;
 import androidx.activity.OnBackPressedCallback;
 import androidx.core.view.WindowCompat;
@@ -11,6 +12,7 @@ import java.io.File;
 
 public class MainActivity extends BridgeActivity {
     private boolean reading;
+    private boolean stand;
 
     @Override public void onCreate(Bundle state) {
         registerPlugin(CantusDevice.class);
@@ -35,7 +37,30 @@ public class MainActivity extends BridgeActivity {
         });
     }
 
-    void readingMode(boolean enabled) {
+    // Hardware pedals can send navigation keys that WebView handles as scroll
+    // or focus changes. Route them only while the full-page stand is active.
+    @Override public boolean dispatchKeyEvent(KeyEvent event) {
+        if (stand && !event.isCtrlPressed() && !event.isAltPressed() && !event.isMetaPressed()) {
+            String turn = switch (event.getKeyCode()) {
+                case KeyEvent.KEYCODE_PAGE_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT,
+                     KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_MEDIA_NEXT,
+                     KeyEvent.KEYCODE_SPACE -> "cantus-next";
+                case KeyEvent.KEYCODE_PAGE_UP, KeyEvent.KEYCODE_DPAD_LEFT,
+                     KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_MEDIA_PREVIOUS,
+                     KeyEvent.KEYCODE_DEL -> "cantus-previous";
+                default -> null;
+            };
+            if (turn != null) {
+                if (event.getAction()==KeyEvent.ACTION_DOWN && event.getRepeatCount()==0)
+                    bridge.triggerWindowJSEvent(turn);
+                return true;
+            }
+        }
+        return super.dispatchKeyEvent(event);
+    }
+
+    void readingMode(boolean enabled, boolean pages) {
+        stand = enabled && pages;
         reading = enabled;
         WindowInsetsControllerCompat bars = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
         if (enabled) {
@@ -50,6 +75,6 @@ public class MainActivity extends BridgeActivity {
 
     @Override public void onWindowFocusChanged(boolean focus) {
         super.onWindowFocusChanged(focus);
-        if (focus && reading) readingMode(true);
+        if (focus && reading) readingMode(true, stand);
     }
 }

@@ -4,7 +4,7 @@ export const android = Capacitor.getPlatform() === 'android'
 type Transfer = { id: string }
 type Reply = { status: number; revision?: string; text?: string; length?: number }
 interface Native {
-  reader(options: { active: boolean }): Promise<void>
+  reader(options: { active: boolean; pages: boolean }): Promise<void>
   append(options: Transfer & { data: string }): Promise<void>
   chunk(options: Transfer & { offset: number }): Promise<{data: string}>
   discard(options: Transfer): Promise<void>
@@ -14,8 +14,8 @@ interface Native {
 }
 
 const native = registerPlugin<Native>('CantusDevice')
-export function reading(active: boolean) {
-  if (android) void native.reader({ active }).catch(() => {})
+export function reading(active: boolean, pages = false) {
+  if (android) void native.reader({ active, pages }).catch(() => {})
 }
 
 // Keep binary bridge messages bounded, even with large audio/PDF attachments.

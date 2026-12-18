@@ -210,9 +210,11 @@ function App({ session, leave }: { session: Session; leave: () => void }) {
   }, [perform])
   useEffect(()=>{
     if (!android || !perform) return
-    reading(true)
     return ()=>reading(false)
   },[perform])
+  useEffect(()=>{
+    if (android && perform) reading(true,stand)
+  },[perform,stand])
   useEffect(()=>{
     if (!android || stand) return
     const back=(event:Event)=>{
