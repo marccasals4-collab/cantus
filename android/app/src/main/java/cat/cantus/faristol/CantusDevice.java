@@ -26,6 +26,36 @@ public class CantusDevice extends Plugin {
 
     @Override protected void handleOnDestroy() { io.shutdown(); }
 
+    @PluginMethod public void version(PluginCall call) {
+        JSObject info = new JSObject();
+        info.put("name", BuildConfig.VERSION_NAME);
+        info.put("code", BuildConfig.VERSION_CODE);
+        call.resolve(info);
+    }
+
+    // Only the system browser and Android installer handle the APK.
+    @PluginMethod public void openUpdate(PluginCall call) {
+        String version = call.getString("version", "");
+        if (!version.matches("[1-9][0-9]{0,3}([.](0|[1-9][0-9]?)){2}")) {
+            call.reject("Versió incorrecta.");
+            return;
+        }
+        String[] parts = version.split("[.]");
+        int code = Integer.parseInt(parts[0])*10000 + Integer.parseInt(parts[1])*100 + Integer.parseInt(parts[2]);
+        if (code <= BuildConfig.VERSION_CODE) {
+            call.reject("Ja tens aquesta versió o una de posterior.");
+            return;
+        }
+        Uri url = Uri.parse("https://github.com/marccasals4-collab/cantus/releases/download/android-v"
+            + version + "/Cantus-" + version + ".apk");
+        getActivity().runOnUiThread(() -> {
+            try {
+                getActivity().startActivity(new Intent(Intent.ACTION_VIEW, url).addCategory(Intent.CATEGORY_BROWSABLE));
+                call.resolve();
+            } catch (android.content.ActivityNotFoundException e) { call.reject("No hi ha cap navegador."); }
+        });
+    }
+
     @PluginMethod public void reader(PluginCall call) {
         getActivity().runOnUiThread(() -> {
             ((MainActivity)getActivity()).readingMode(call.getBoolean("active", false), call.getBoolean("pages", false));

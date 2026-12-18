@@ -27,6 +27,7 @@ import { backup, download, previousLibrary, parseFile, restore } from './store'
 import { readCollection } from './catalog'
 import { Stand } from './Stand'
 import { android, reading } from './device'
+import { useUpdates, Updates } from './Updates'
 import { Entry } from './Entry'
 import { Failure, forget, resume, savedToken, sessionKey, type Session } from './repository'
 import { useShared } from './useShared'
@@ -88,6 +89,7 @@ function App({ session, leave }: { session: Session; leave: () => void }) {
     !!modal || !!busy || perform,
     leave,
   )
+  const updates = useUpdates(perform || !!busy || !!modal || !online)
   const [legacy, old] = useState<Library>()
   const [versions, historyList] = useState<string[]>([])
   const restoreInput = useRef<HTMLInputElement>(null)
@@ -436,7 +438,9 @@ function App({ session, leave }: { session: Session; leave: () => void }) {
                 {saving ? 'Desant…' : problem ? 'Canvis pendents' : online ? 'Compartit' : 'Sense connexió'}
               </span>
             </button>
-            <Icon title="Configuració" onClick={() => open('settings')}>
+            <Icon title="Configuració" onClick={() => open('settings')}
+              className={updates.available ? 'withUpdate' : ''}
+              aria-label={updates.available ? 'Configuració · Actualització disponible' : 'Configuració'}>
               <Settings />
             </Icon>
           </div>
@@ -880,6 +884,7 @@ function App({ session, leave }: { session: Session; leave: () => void }) {
       )}
       {modal === 'settings' && (
         <Modal title="Configuració" onClose={close}>
+          {android && <Updates state={updates} blocked={saving || refreshing || conflict || !!problem || !online}/>}
           <h3>Repertori compartit</h3>
           <p>
             Hi ha {songs.length} partitures i {masses.length} misses. Tothom amb la contrasenya pot afegir,
