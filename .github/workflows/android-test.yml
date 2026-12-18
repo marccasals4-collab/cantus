@@ -43,10 +43,13 @@ jobs:
           npx cap sync android
       - name: Prepara la tauleta de prova
         run: |
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avds"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
           image="system-images;android-36;google_apis;x86_64"
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" "platform-tools" "emulator" "$image" >/dev/null
-          "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --name cantus --package "$image" --force <<< "no"
-          cat >> "$HOME/.android/avd/cantus.avd/config.ini" <<'CONFIG'
+          "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --name cantus --path "$ANDROID_AVD_HOME/cantus.avd" --package "$image" --force <<< "no"
+          cat >> "$ANDROID_AVD_HOME/cantus.avd/config.ini" <<'CONFIG'
           hw.lcd.width=1000
           hw.lcd.height=1600
           hw.lcd.density=160
