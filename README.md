@@ -65,7 +65,15 @@ A **Settings → Pages → Build and deployment**, tria **GitHub Actions** com a
 
 React i TypeScript per a la interfície, OpenSheetMusicDisplay per a la notació, PDF.js per a la lectura i pdf-lib per a la descàrrega de partitures, fflate per als fitxers comprimits, Lucide per a les icones, Inter i Source Serif 4 per a la tipografia. Els recursos s’inclouen a la compilació.
 
-## Android · proves del faristol
+## Cantus per a Android
+
+Instal·la l’APK signat de Cantus a la tauleta. L’aplicació i el navegador tenen emmagatzematges independents. Connecta’t a internet la primera vegada i entra amb la contrasenya habitual del cançoner. Deixa marcada l’opció **Recorda’m durant 30 dies** només en un dispositiu personal. Espera que s’obri el repertori i prova de tornar-hi en mode avió abans de la missa. Quan caduqui la sessió caldrà tornar a entrar amb connexió.
+
+El cançoner i les misses se sincronitzen amb el mateix servidor que utilitza la web. Les anotacions i la pàgina de lectura són locals. Per conservar-les, **actualitza Cantus sobre la versió instal·lada** i evita esborrar les dades de l’aplicació. El ZIP del repertori compartit no inclou les anotacions.
+
+A **Configuració → Cantus per a Android** pots veure la versió i comprovar si hi ha actualitzacions. Cantus consulta les publicacions de GitHub quan hi ha connexió, fora del mode missa. Cada consulta automàtica correcta es conserva durant 24 hores. La consulta és pública i no envia la contrasenya, la sessió ni el repertori. Si hi ha una versió nova, apareix un punt a Configuració. Quan els canvis estiguin sincronitzats, prem **Baixa Cantus**, obre l’APK i confirma **Actualitza** a Android. Si reps una actualització per un canal privat, obre directament l’APK nou.
+
+### Compilació i proves del faristol
 
 Per compilar aquesta branca calen Node 24, JDK 21, Android SDK 36 i Build Tools 36.0.0. Defineix JAVA_HOME i ANDROID_HOME abans de compilar.
 
@@ -92,6 +100,35 @@ L’APK de depuració serveix per a proves internes. La signatura de distribuci�
 
 ### Prova instrumentada d’Android
 
-Fes servir un emulador de proves net, en vertical, amb Android 15 i WebView. Amb els recursos sincronitzats, des de la carpeta android executa `./gradlew :app:connectedDebugAndroidTest`. El paquet de prova `cat.cantus.faristol.debug` té dades independents de la versió de distribució.
+Fes servir un emulador de proves net, en vertical, amb Android 15 o 16 i WebView. Amb els recursos sincronitzats, des de la carpeta Android executa `./gradlew :app:connectedDebugAndroidTest`. El paquet de prova `cat.cantus.faristol.debug` té dades independents de la versió de distribució.
 
 La prova genera un PDF de tres pàgines i simula les respostes del servidor. Comprova l’obertura del PDF amb WebView, la transferència local amb Capacitor, el canvi amb Page Down i un toc, el botó Enrere i l’activació i desactivació del bloqueig de repòs. El codi de la prova només es compila dins de l’APK d’instrumentació. Cal validar a part la connexió del pedal i la detecció del llapis en una tauleta física.
+
+El flux **Cantus · Proves Android** de GitHub Actions compila la versió de distribució i l’APK d’instrumentació. Els signa amb una clau efímera a cada emulador. En mode avió, inicia una sessió simulada, obre el PDF, canvia de pàgina i hi desa un traç. A continuació instal·la una compilació amb un codi superior mitjançant `adb install -r` i comprova que es recuperen la sessió, el document, la pàgina i l’anotació. Els APK de prova amb signatura temporal no es distribueixen.
+
+### Preparar una actualització
+
+Mantén el paquet `cat.cantus.faristol`, l’origen de WebView `https://localhost` i la mateixa clau de distribució. El codi de versió és `major × 10000 + menor × 100 + revisió`. La primera versió és 1.0.0 (10000). Fes servir un codi superior per a cada actualització. Reserva dues xifres per al número menor i dues per a la revisió.
+
+Les pujades de la branca `android/faristol` que canvien l’aplicació activen les proves. Per preparar una versió numerada, crea una etiqueta com ara `android-v1.0.1` al commit de la branca Android i puja-la. GitHub Actions calcula el codi a partir de l’etiqueta. Després de passar les dues proves, descarrega l’artefacte `cantus-unsigned-…` i extreu-ne `app-release-unsigned.apk`. Aquest fitxer encara s’ha de signar.
+
+També es pot compilar localment des de l’arrel del repositori. Exemple per a la versió següent amb Bash i les dependències de desenvolupament indicades més amunt.
+
+```sh
+export CANTUS_VERSION_CODE=10001
+npm ci
+npm test
+npm run build
+npx cap sync android
+(cd android && ./gradlew :app:assembleRelease)
+```
+
+Signa només en un ordinador de confiança, amb el magatzem PKCS12 original i el fitxer de contrasenya en carpetes privades fora del repositori. L’àlies és `cantus`. L’script comprova el paquet, la versió, l’empremta del certificat, l’alineació i la signatura i genera també la suma SHA-256.
+
+```sh
+export CANTUS_KEYSTORE="$HOME/privat/Cantus-signatura.p12"
+export CANTUS_PASSWORD_FILE="$HOME/secrets/Cantus-clau.txt"
+scripts/sign-android.sh android/app/build/outputs/apk/release/app-release-unsigned.apk "$HOME/lliurament"
+```
+
+Per signar l’artefacte de GitHub Actions, substitueix el primer argument per la ruta de l’APK extret. Pots lliurar l’APK signat directament a l’usuari. Si vols activar l’avís de versió per a tothom, publica una versió estable a GitHub Releases amb l’etiqueta corresponent i adjunta-hi l’APK amb el nom exacte, per exemple `Cantus-1.0.1.apk`. Els esborranys, les versions preliminars i les publicacions sense l’APK correcte s’ignoren. La signatura i la publicació es fan per separat. Ni el magatzem ni la contrasenya s’han de pujar mai a GitHub.
