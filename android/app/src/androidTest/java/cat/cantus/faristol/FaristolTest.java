@@ -57,19 +57,26 @@ public class FaristolTest {
         return bytes.toByteArray();
     }
 
-    private boolean js(String expr) throws Exception {
+    private String evaluate(String expr) throws Exception {
         CountDownLatch latch = new CountDownLatch(1);
         AtomicReference<String> result = new AtomicReference<>();
         runner.runOnMainSync(() -> activity.getBridge().getWebView().evaluateJavascript(
-            "Boolean(" + expr + ")", value -> { result.set(value); latch.countDown(); }));
+            expr, value -> { result.set(value); latch.countDown(); }));
         assertTrue("WebView response",latch.await(30, TimeUnit.SECONDS));
-        return "true".equals(result.get());
+        return result.get();
+    }
+
+    private boolean js(String expr) throws Exception {
+        return "true".equals(evaluate("Boolean(" + expr + ")"));
     }
 
     private void waitFor(String expr) throws Exception {
         long end = SystemClock.elapsedRealtime()+90000;
         while (!js(expr)) {
-            if (SystemClock.elapsedRealtime()>end) fail("WebView timeout: "+expr);
+            if (SystemClock.elapsedRealtime()>end) fail("WebView timeout: "+expr+" "+evaluate(
+                "[innerWidth,innerHeight,document.querySelectorAll('.leafSlot:not(.waiting)').length,"+
+                "Object.keys(localStorage).filter(k=>k.startsWith('page:ink1/fixture/')).map(k=>localStorage[k]),"+
+                "window.turnsSeen,document.hasFocus()]"));
             SystemClock.sleep(300);
         }
     }
@@ -120,6 +127,9 @@ public class FaristolTest {
                     throw Error('unexpected request')
                   }
                   document.querySelector('[name=remember]').checked=false
+                  window.turnsSeen=0
+                  window.addEventListener('cantus-next',()=>window.turnsSeen++)
+                  document.querySelector('#password').blur()
                   document.querySelector('#password').value='fixture'
                   document.querySelector('button[type=submit]').click()
                   return true
@@ -130,6 +140,8 @@ public class FaristolTest {
             waitFor("document.querySelector('.leafSlot:not(.waiting) canvas')?.clientWidth>200");
             checkScreen(true);
             String atPage = "Object.keys(localStorage).some(k=>k.startsWith('page:ink1/fixture/') && localStorage[k]==='%d')";
+            waitFor(atPage.formatted(0));
+            waitFor("innerHeight>innerWidth && document.hasFocus()");
             runner.sendKeyDownUpSync(KeyEvent.KEYCODE_PAGE_DOWN);
             waitFor(atPage.formatted(1));
             tap(0.13f);

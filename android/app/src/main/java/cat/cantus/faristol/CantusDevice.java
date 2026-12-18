@@ -28,7 +28,7 @@ public class CantusDevice extends Plugin {
 
     @PluginMethod public void reader(PluginCall call) {
         getActivity().runOnUiThread(() -> {
-            ((MainActivity)getActivity()).readingMode(call.getBoolean("active", false));
+            ((MainActivity)getActivity()).readingMode(call.getBoolean("active", false), call.getBoolean("pages", false));
             call.resolve();
         });
     }
