@@ -154,7 +154,7 @@ public class FaristolTest {
 
     private void capture(String label) throws Exception {
         if (!"before".equals(InstrumentationRegistry.getArguments().getString("phase"))) return;
-        SystemClock.sleep(450);
+        SystemClock.sleep(850);
         Bitmap screen=runner.getUiAutomation().takeScreenshot();
         if (screen==null) return;
         try (FileOutputStream stream=new FileOutputStream(new File(activity.getExternalFilesDir(null),"check-"+label+".png"))) {
@@ -190,7 +190,43 @@ public class FaristolTest {
             js("document.querySelector('.phoneLibrary .item').click()");
         }
         waitFor("document.querySelector('button[title=\"Mode missa\"]')");
-        if (!update) capture("reader");
+        if (!update) {
+            waitFor("document.querySelector('.notation canvas')?.clientWidth>200 && !document.querySelector('.engraving .loading')");
+            capture("reader");
+        }
+    }
+
+    private void checkKeyboard() throws Exception {
+        if (android.os.Build.VERSION.SDK_INT!=35 || !"before".equals(InstrumentationRegistry.getArguments().getString("phase"))) return;
+        // The small CI phone is set to show the soft keyboard even with a hardware keyboard.
+        runner.runOnMainSync(()->{
+            View edit=activity.findViewById(R.id.login_password);
+            assertTrue(edit.requestFocus());
+            edit.post(()->edit.getWindowInsetsController().show(WindowInsets.Type.ime()));
+        });
+        long end=SystemClock.elapsedRealtime()+15000;
+        AtomicBoolean onscreen=new AtomicBoolean();
+        while (!onscreen.get() && SystemClock.elapsedRealtime()<end) {
+            SystemClock.sleep(200);
+            runner.runOnMainSync(()->{
+                WindowInsets insets=activity.findViewById(R.id.window_frame).getRootWindowInsets();
+                onscreen.set(insets!=null && insets.isVisible(WindowInsets.Type.ime()));
+            });
+        }
+        capture("keyboard");
+        assertTrue("Android keyboard opened",onscreen.get());
+        runner.runOnMainSync(()->{
+            View root=activity.findViewById(R.id.window_frame);
+            WindowInsets insets=root.getRootWindowInsets();
+            int bottom=root.getHeight()-insets.getInsets(WindowInsets.Type.ime()).bottom;
+            int top=insets.getInsets(WindowInsets.Type.statusBars()).top;
+            for (int id:new int[]{R.id.login_password,R.id.login_submit}) {
+                View control=activity.findViewById(id);
+                int[] xy=new int[2];
+                control.getLocationInWindow(xy);
+                assertTrue("Control fits above keyboard",xy[1]>=top && xy[1]+control.getHeight()<=bottom);
+            }
+        });
     }
 
     @Test public void readAndTurn() throws Exception {
@@ -224,7 +260,11 @@ public class FaristolTest {
                 assertTrue("Centred login",Math.abs(2*xy[0]+form.getWidth()-root.getWidth())<=2);
                 assertTrue("Full-width login", activity.findViewById(R.id.login).getWidth()==root.getWidth());
                 assertTrue("Native password",activity.findViewById(R.id.login_password) instanceof EditText);
+                activity.findViewById(R.id.login_choice).performClick();
+                assertFalse(((android.widget.CompoundButton)activity.findViewById(R.id.remember)).isChecked());
+                activity.findViewById(R.id.login_choice).performClick();
             });
+            checkKeyboard();
             assertTrue(js("""
                 (() => {
                   const cap=window.Capacitor, original=cap.nativePromise.bind(cap)

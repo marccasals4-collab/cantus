@@ -25,7 +25,7 @@
             <com.google.android.material.textfield.TextInputLayout
                 android:id="@+id/login_field" android:layout_width="match_parent" android:layout_height="wrap_content"
                 style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
-                android:hint="@string/login_password" app:startIconDrawable="@drawable/cantus_lock"
+                android:hint="@string/login_password"
                 app:endIconMode="password_toggle" app:endIconContentDescription="@string/eye_visible"
                 app:boxCornerRadiusTopStart="14dp" app:boxCornerRadiusTopEnd="14dp"
                 app:boxCornerRadiusBottomStart="14dp" app:boxCornerRadiusBottomEnd="14dp">

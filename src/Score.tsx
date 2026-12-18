@@ -117,7 +117,7 @@ export function Score({ song, piece, zoom, chords, pos, playing, seek }: Props) 
     setStatus('Preparant la partitura…')
     async function run() {
       if (song.xml && piece) {
-        canvas.style.width = Math.max(340, width) + 'px'
+        canvas.style.width = Math.max(android ? 240 : 340, width) + 'px'
         const scale = (Math.min(1.05, Math.max(0.7, width / 900)) * zoom) / 100
         const score = await engrave(
           canvas,

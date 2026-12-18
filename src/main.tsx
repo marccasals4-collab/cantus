@@ -182,13 +182,10 @@ function App({ session, leave }: { session: Session; leave: () => void }) {
   useEffect(()=>{
     if (!nativeShell) return
     const update=()=>void navigation(tab,tab===0 && narrow && detail,!!busy || !!document.querySelector('dialog[open]')).catch(()=>{})
-    const observer=new MutationObserver(records=>{
-      if(records.some(r=>r.target instanceof HTMLDialogElement ||
-        [...r.removedNodes].some(n=>n instanceof HTMLDialogElement || (n instanceof Element && n.querySelector('dialog'))))) update()
-    })
-    observer.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['open']})
+    // Score rendering creates thousands of SVG nodes. Only listen to actual dialogs.
+    window.addEventListener('cantus-dialog',update)
     update()
-    return ()=>observer.disconnect()
+    return ()=>window.removeEventListener('cantus-dialog',update)
   },[tab,narrow,detail,busy,perform,modal])
   useEffect(()=>{
     if (!android) return

@@ -26,13 +26,15 @@ sign_test "$unsigned" initial
 sign_test app/build/outputs/apk/androidTest/release/app-release-androidTest.apk test
 adb install -t "$dir/initial.apk"
 adb install -t "$dir/test.apk"
-run_phase before
+before_ok=1
+run_phase before || before_ok=0
 if [[ -n ${RUNNER_TEMP:-} ]]; then
   mkdir -p "$RUNNER_TEMP/screens"
-  for screen in login book reader; do
+  for screen in login keyboard book reader; do
     adb pull "/sdcard/Android/data/$pkg/files/check-$screen.png" "$RUNNER_TEMP/screens/" || true
   done
 fi
+[[ "$before_ok" == 1 ]] || exit 1
 next=$((CANTUS_VERSION_CODE+1))
 CANTUS_VERSION_CODE="$next" ./gradlew -PcantusTestRelease :app:assembleRelease
 sign_test "$unsigned" update

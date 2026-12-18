@@ -168,6 +168,8 @@ html.native { background:var(--deep); -webkit-tap-highlight-color:transparent; }
 }
 @media (max-width:375px) {
   .native .withShell .online span {display:none}
+  .native .withShell .tools {gap:0;padding-inline:2px}
+  .native .withShell .tools .switch {margin:0 3px}
   .native .withShell .player {padding-inline:4px}
   .native .withShell .player .transport .icon:not(.play),.native .withShell .playbackTools .icon {width:34px}
   .native .withShell .playbackTools .ctl {padding-inline:5px}
@@ -175,6 +177,13 @@ html.native { background:var(--deep); -webkit-tap-highlight-color:transparent; }
   .native .withShell .heading .actions .primary {padding-inline:7px}
   .native .withShell .heading .actions .pdfButton {padding-inline:7px}
   .native .withShell .heading .actions .primary svg {display:none}
+}
+@media (max-width:355px) {
+  .native .withShell .tools .step .icon {width:34px}
+  .native .withShell .tools .switch {padding:0 6px;border-radius:10px;font-size:12px}
+  .native .withShell .tools .switch[aria-pressed=true] {color:#135442;background:#d9ece2}
+  .native .withShell .tools .switch b {display:none}
+  .native .withShell .tools>.icon {width:38px}
 }
 @media (max-height:520px) {
   .native .withShell header {height:46px}
@@ -190,7 +199,9 @@ html.native { background:var(--deep); -webkit-tap-highlight-color:transparent; }
   .native .withShell .player .progress {min-width:100px}
 }
 @media (prefers-reduced-motion:no-preference) {
-  .native .withShell .reader:not(.performing),.native .withShell .page,.native .withShell .phoneLibrary {animation:cantusIn .16s ease-out}
+  .native .withShell .page,.native .withShell .phoneLibrary {animation:cantusIn .16s ease-out}
+  .native .withShell .reader:not(.performing) {animation:openCant .15s ease-out}
+  @keyframes openCant {from {transform:translateX(10px)}}
   .native .withShell dialog[open] {animation:sheetIn .2s cubic-bezier(.15,.7,.2,1)}
   @keyframes cantusIn {from {opacity:0;transform:translateY(6px)}}
   @keyframes sheetIn {from {opacity:0;transform:translateY(30px)}}
