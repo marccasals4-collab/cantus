@@ -12,5 +12,5 @@ export function targetPage(page: number, count: number, spread: boolean, directi
 }
 
 export function tapZone(x: number): Direction | 0 {
-  return x < 0.30 ? -1 : x > 0.50 ? 1 : 0
+  return x < 0.30 ? -1 : x > 0.60 ? 1 : 0
 }

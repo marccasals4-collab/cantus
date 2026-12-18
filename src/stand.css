@@ -39,6 +39,8 @@
   inset:0 0 auto; justify-content:space-between;
   padding: max(14px,env(safe-area-inset-top)) 22px 14px;
 }
+.standTop>div {min-width:0;overflow-wrap:anywhere}
+.standTop button {flex-shrink:0}
 .standTop h3 { font:600 22px/1.2 Serif,Georgia,serif;margin:3px 0 }
 .standTop p { color:white;font-size:15px;max-height:20vh;overflow:auto;white-space:pre-wrap }
 .standTop small {color:var(--gold);font-size:14px}
@@ -47,9 +49,10 @@
   border-radius:17px; padding:6px;max-width:98%;width:max-content;
   justify-content:center;flex-wrap:wrap;
 }
+.standBar.above {top:max(10px,env(safe-area-inset-top));bottom:auto}
 .standToast {pointer-events:none;padding:14px 20px;max-width:90%;font-size:15px;text-align:center}
 .stand button {
-  color:inherit; min-width:46px; min-height:46px; padding:8px 12px;
+  color:inherit; min-width:48px; min-height:48px; padding:8px 12px;
   font-size:15px;display:inline-flex;align-items:center;gap:8px;
   justify-content:center; border-radius:12px; background:#ffffff12;
 }
@@ -57,6 +60,6 @@
 .stand button span {width:23px;height:23px;border:2px solid white;border-radius:50%}
 @media (max-width:560px) {
   .standBar {gap:3px}
-  .stand button {padding:7px;min-width:40px;font-size:13px;gap:4px}
+  .stand button {padding:7px;font-size:13px;gap:4px}
 }
 .resumeMass {margin-bottom: 14px;max-width:100%;height:auto;white-space:normal;text-align:left;overflow-wrap:anywhere}

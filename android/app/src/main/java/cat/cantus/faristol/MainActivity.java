@@ -21,8 +21,16 @@ public class MainActivity extends BridgeActivity {
         }
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override public void handleOnBackPressed() {
-                if (reading) bridge.triggerWindowJSEvent("cantus-back");
-                else moveTaskToBack(true);
+                if (reading) {
+                    bridge.triggerWindowJSEvent("cantus-back");
+                    return;
+                }
+                // Give dialogs and the tablet drawer a chance to handle Back.
+                bridge.getWebView().evaluateJavascript(
+                    "window.dispatchEvent(new Event('cantus-back',{cancelable:true}))",
+                    unhandled -> {
+                        if ("true".equals(unhandled) && !reading && !isFinishing()) moveTaskToBack(true);
+                    });
             }
         });
     }

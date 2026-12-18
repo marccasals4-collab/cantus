@@ -82,3 +82,16 @@ cd android
 La prova de tauleta executa la interfície de producció amb Chromium, un pont de Capacitor simulat, un PDF de tres pàgines i un MusicXML d’exemple. Intercepta totes les peticions i evita l’accés al repertori real. Comprova l’obertura sense connexió durant una sessió recordada, la tinta local, la rotació, els tocs, les tecles, la represa de la missa, els cants repetits, la sincronització i els conflictes.
 
 L’APK de depuració serveix per a proves internes. La signatura de distribució ha de mantenir-se estable per actualitzar l’aplicació. No hi afegeixis claus ni dades del repertori. Abans de distribuir, comprova el pont natiu i les actualitzacions en Android.
+
+### Controls a la tauleta
+
+- En mode missa, toca el 30 % esquerre per tornar, la zona central fins al 60 % per veure les eines i el 40 % dret per avançar. Amb «Bloqueja» el pedal continua actiu. Per sortir amb el botó Enrere, obre les eines, desbloqueja si cal i torna a prémer Enrere.
+- Els pedals que emulen un teclat poden enviar Page Up/Down o les fletxes. Una tecla mantinguda no fa salts successius. Comprova l’assignació del pedal abans de tocar.
+- En horitzontal pots llegir un o dos fulls. Si anotes el segon i gires la tauleta, es conserva aquest full. Les eines d’anotació es poden moure a l’altre extrem de la pantalla.
+- Activa «Només llapis» si Android reconeix el llapis com a tal. Si tens un llapis capacitiu passiu que simula un dit, deixa l’opció desactivada. Les anotacions es desen al dispositiu i corresponen a la versió i al transport de la partitura.
+
+### Prova instrumentada d’Android
+
+Fes servir un emulador de proves net, en vertical, amb Android 15 i WebView. Amb els recursos sincronitzats, des de la carpeta android executa `./gradlew :app:connectedDebugAndroidTest`. El paquet de prova `cat.cantus.faristol.debug` té dades independents de la versió de distribució.
+
+La prova genera un PDF de tres pàgines i simula les respostes del servidor. Comprova l’obertura del PDF amb WebView, la transferència local amb Capacitor, el canvi amb Page Down i un toc, el botó Enrere i l’activació i desactivació del bloqueig de repòs. El codi de la prova només es compila dins de l’APK d’instrumentació. Cal validar a part la connexió del pedal i la detecció del llapis en una tauleta física.

@@ -1,0 +1,146 @@
+package cat.cantus.faristol;
+
+import static org.junit.Assert.*;
+
+import android.app.Instrumentation;
+import android.content.Intent;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.pdf.PdfDocument;
+import android.os.SystemClock;
+import android.util.Base64;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
+import android.view.WindowManager;
+import android.webkit.WebView;
+import androidx.test.ext.junit.runners.AndroidJUnit4;
+import androidx.test.platform.app.InstrumentationRegistry;
+import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+
+/** Run on a clean, portrait debug emulator. Only the server replies are simulated. */
+@RunWith(AndroidJUnit4.class)
+public class FaristolTest {
+    private final Instrumentation runner = InstrumentationRegistry.getInstrumentation();
+    private MainActivity activity;
+
+    private static byte[] book() throws Exception {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        PdfDocument pdf = new PdfDocument();
+        try (ZipOutputStream zip = new ZipOutputStream(bytes)) {
+            zip.putNextEntry(new ZipEntry("cantus.json"));
+            zip.write("""
+                {"version":1,"songs":[{"id":"fixture","title":"Prova","author":"","notes":"",
+                "moment":"Entrada","season":"Tot l’any","ref":"","art":1,"bpm":80,"shift":0,
+                "favorite":false,"pdf":true}],"selected":"fixture","masses":[],"mass":""}
+                """.getBytes(StandardCharsets.UTF_8));
+            zip.closeEntry();
+            Paint paint = new Paint();
+            paint.setColor(Color.BLACK);
+            zip.putNextEntry(new ZipEntry("0.pdf"));
+            for (int page = 1; page <= 3; page++) {
+                PdfDocument.Page p = pdf.startPage(new PdfDocument.PageInfo.Builder(595,842,page).create());
+                for (int i=0; i<5; i++) p.getCanvas().drawLine(30,100+i*9,565,100+i*9,paint);
+                p.getCanvas().drawCircle(85*page,118,5,paint);
+                pdf.finishPage(p);
+            }
+            pdf.writeTo(zip);
+        } finally { pdf.close(); }
+        return bytes.toByteArray();
+    }
+
+    private boolean js(String expr) throws Exception {
+        CountDownLatch latch = new CountDownLatch(1);
+        AtomicReference<String> result = new AtomicReference<>();
+        runner.runOnMainSync(() -> activity.getBridge().getWebView().evaluateJavascript(
+            "Boolean(" + expr + ")", value -> { result.set(value); latch.countDown(); }));
+        assertTrue("WebView response",latch.await(30, TimeUnit.SECONDS));
+        return "true".equals(result.get());
+    }
+
+    private void waitFor(String expr) throws Exception {
+        long end = SystemClock.elapsedRealtime()+90000;
+        while (!js(expr)) {
+            if (SystemClock.elapsedRealtime()>end) fail("WebView timeout: "+expr);
+            SystemClock.sleep(300);
+        }
+    }
+
+    private void checkScreen(boolean on) {
+        long end = SystemClock.elapsedRealtime()+10000;
+        AtomicBoolean awake = new AtomicBoolean();
+        do {
+            runner.runOnMainSync(() -> awake.set((activity.getWindow().getAttributes().flags
+                & WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)!=0));
+            if (awake.get()==on) return;
+            SystemClock.sleep(100);
+        } while (SystemClock.elapsedRealtime()<end);
+        fail("KEEP_SCREEN_ON expected "+on);
+    }
+
+    private void tap(float fraction) {
+        runner.runOnMainSync(() -> {
+            WebView web = activity.getBridge().getWebView();
+            long start = SystemClock.uptimeMillis();
+            for (int action : new int[]{MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP}) {
+                MotionEvent event = MotionEvent.obtain(start,SystemClock.uptimeMillis(),action,
+                    web.getWidth()*fraction,web.getHeight()*0.5f,0);
+                web.dispatchTouchEvent(event);
+                event.recycle();
+            }
+        });
+    }
+
+    @Test public void readAndTurn() throws Exception {
+        assertEquals("cat.cantus.faristol.debug",runner.getTargetContext().getPackageName());
+        byte[] zip = book();
+        Intent launch = new Intent(runner.getTargetContext(),MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        activity = (MainActivity)runner.startActivitySync(launch);
+        try {
+            waitFor("document.querySelector('#password') && window.Capacitor?.nativePromise");
+            assertTrue(js("""
+                (() => {
+                  const cap=window.Capacitor, original=cap.nativePromise.bind(cap)
+                  cap.nativePromise=async (plugin,op,o)=>{
+                    if(plugin!=='CantusDevice' || op!=='post') return original(plugin,op,o)
+                    if(o.path==='/login') return {status:200,text:(Date.now()+3600000)+'.fixture'}
+                    if(o.path==='/check') return {status:200,text:'fixture'}
+                    if(o.path==='/read'){
+                      await original(plugin,'append',{id:o.id,data:'%s'})
+                      return {status:200,length:%d,revision:'fixture'}
+                    }
+                    throw Error('unexpected request')
+                  }
+                  document.querySelector('[name=remember]').checked=false
+                  document.querySelector('#password').value='fixture'
+                  document.querySelector('button[type=submit]').click()
+                  return true
+                })()
+                """.formatted(Base64.encodeToString(zip,Base64.NO_WRAP),zip.length)));
+            waitFor("document.querySelector('button[title=\"Mode missa\"]')");
+            js("document.querySelector('button[title=\"Mode missa\"]').click()");
+            waitFor("document.querySelector('.leafSlot:not(.waiting) canvas')?.clientWidth>200");
+            checkScreen(true);
+            String atPage = "Object.keys(localStorage).some(k=>k.startsWith('page:ink1/fixture/') && localStorage[k]==='%d')";
+            runner.sendKeyDownUpSync(KeyEvent.KEYCODE_PAGE_DOWN);
+            waitFor(atPage.formatted(1));
+            tap(0.13f);
+            waitFor(atPage.formatted(0));
+            runner.runOnMainSync(() -> activity.getOnBackPressedDispatcher().onBackPressed());
+            waitFor("document.querySelector('.standTop button')");
+            runner.runOnMainSync(() -> activity.getOnBackPressedDispatcher().onBackPressed());
+            waitFor("!document.querySelector('.stand')");
+            checkScreen(false);
+        } finally {
+            runner.runOnMainSync(activity::finish);
+        }
+    }
+}

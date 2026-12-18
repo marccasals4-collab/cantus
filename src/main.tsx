@@ -211,10 +211,21 @@ function App({ session, leave }: { session: Session; leave: () => void }) {
   useEffect(()=>{
     if (!android || !perform) return
     reading(true)
-    const back=()=>{ if(!stand) exit() }
+    return ()=>reading(false)
+  },[perform])
+  useEffect(()=>{
+    if (!android || stand) return
+    const back=(event:Event)=>{
+      const dialog=document.querySelector('dialog[open]')
+      if (dialog) dialog.dispatchEvent(new Event('cancel',{cancelable:true}))
+      else if (perform) exit()
+      else if (tab===0 && side && innerWidth<=800) toggle(false)
+      else return
+      event.preventDefault()
+    }
     window.addEventListener('cantus-back',back)
-    return ()=>{reading(false);window.removeEventListener('cantus-back',back)}
-  },[perform,stand])
+    return ()=>window.removeEventListener('cantus-back',back)
+  },[perform,stand,side,tab])
   function performAt(n: number, chords = true, resumePage = false) {
     setChords(chords)
     startFrom(n < 0 || resumePage ? 'resume' : 'first')
