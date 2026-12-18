@@ -64,3 +64,21 @@ Per comprovar la PWA de producció, executa `npm run build` i després `npm run 
 A **Settings → Pages → Build and deployment**, tria **GitHub Actions** com a origen. El flux de publicació de la branca main comprova el projecte amb Node 24, compila i publica només el contingut de dist. També es pot llançar manualment des d’Actions.
 
 React i TypeScript per a la interfície, OpenSheetMusicDisplay per a la notació, PDF.js per a la lectura i pdf-lib per a la descàrrega de partitures, fflate per als fitxers comprimits, Lucide per a les icones, Inter i Source Serif 4 per a la tipografia. Els recursos s’inclouen a la compilació.
+
+## Android · proves del faristol
+
+Per compilar aquesta branca calen Node 24, JDK 21, Android SDK 36 i Build Tools 36.0.0. Defineix JAVA_HOME i ANDROID_HOME abans de compilar.
+
+```sh
+npm ci
+npm test
+npm run build
+CHROMIUM=/ruta/al/chromium npm run test:tablet
+npx cap sync android
+cd android
+./gradlew :app:assembleDebug
+```
+
+La prova de tauleta executa la interfície de producció amb Chromium, un pont de Capacitor simulat, un PDF de tres pàgines i un MusicXML d’exemple. Intercepta totes les peticions i evita l’accés al repertori real. Comprova l’obertura sense connexió durant una sessió recordada, la tinta local, la rotació, els tocs, les tecles, la represa de la missa, els cants repetits, la sincronització i els conflictes.
+
+L’APK de depuració serveix per a proves internes. La signatura de distribució ha de mantenir-se estable per actualitzar l’aplicació. No hi afegeixis claus ni dades del repertori. Abans de distribuir, comprova el pont natiu i les actualitzacions en Android.

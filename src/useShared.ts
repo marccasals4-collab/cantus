@@ -33,7 +33,7 @@ export function useShared(session: Session, paused: boolean, leave: () => void) 
     warn(e instanceof Error ? e.message : 'Error de connexió.')
   }
   async function flush() {
-    if (sync.writing || sync.conflict || !sync.dirty || sync.disposed) return
+    if (sync.writing || sync.refresh || sync.conflict || !sync.dirty || sync.disposed) return
     sync.writing = true
     savingState(true)
     try {
@@ -84,6 +84,9 @@ export function useShared(session: Session, paused: boolean, leave: () => void) 
       )
     )
       return
+    // A user-confirmed reload owns the pending revision until it finishes.
+    // Avoid sending changes the user has just opted to discard.
+    if (force) clearTimeout(sync.clock)
     sync.refresh = true
     const serial = sync.serial
     if (force) refreshState(true)
@@ -115,6 +118,8 @@ export function useShared(session: Session, paused: boolean, leave: () => void) 
     } finally {
       sync.refresh = false
       refreshState(false)
+      if (!sync.disposed && sync.serial !== serial && sync.dirty && !sync.conflict) void flush()
+      else if (!sync.writing) savingState(false)
     }
   }
   useEffect(() => {
