@@ -34,6 +34,7 @@ import org.junit.runner.RunWith;
 public class FaristolTest {
     private final Instrumentation runner = InstrumentationRegistry.getInstrumentation();
     private MainActivity activity;
+    private String windowState = "";
 
     private static byte[] book() throws Exception {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
@@ -74,9 +75,9 @@ public class FaristolTest {
     }
 
     private void waitFor(String expr) throws Exception {
-        long end = SystemClock.elapsedRealtime()+90000;
+        long end = SystemClock.elapsedRealtime()+30000;
         while (!js(expr)) {
-            if (SystemClock.elapsedRealtime()>end) fail("WebView timeout: "+expr+" "+evaluate(
+            if (SystemClock.elapsedRealtime()>end) fail("WebView timeout: "+expr+" "+windowState+" "+evaluate(
                 "[innerWidth,innerHeight,document.querySelectorAll('.leafSlot:not(.waiting)').length,"+
                 "Object.keys(localStorage).filter(k=>k.startsWith('page:ink1/fixture/')).map(k=>localStorage[k]),"+
                 "window.turnsSeen,document.hasFocus()]"));
@@ -96,21 +97,27 @@ public class FaristolTest {
         fail("KEEP_SCREEN_ON expected "+on);
     }
 
-    private void waitForImmersive() {
+    private boolean waitForImmersive() {
         AtomicBoolean ready = new AtomicBoolean();
         long end = SystemClock.elapsedRealtime()+15000;
         while (!ready.get()) {
             runner.runOnMainSync(() -> {
                 WebView web = activity.getBridge().getWebView();
                 WindowInsets insets = web.getRootWindowInsets();
-                ready.set(web.hasWindowFocus() && web.hasFocus() && insets!=null
+                if (insets==null) return;
+                windowState = "window="+web.hasWindowFocus()+" focus="+web.hasFocus()
+                    +" status="+insets.isVisible(WindowInsets.Type.statusBars())
+                    +" nav="+insets.isVisible(WindowInsets.Type.navigationBars())
+                    +" ime="+insets.isVisible(WindowInsets.Type.ime());
+                ready.set(web.hasWindowFocus() && web.hasFocus()
                     && !insets.isVisible(WindowInsets.Type.statusBars())
                     && !insets.isVisible(WindowInsets.Type.navigationBars())
                     && !insets.isVisible(WindowInsets.Type.ime()));
             });
-            if (SystemClock.elapsedRealtime()>end) fail("Immersive mode or keyboard focus unavailable");
+            if (SystemClock.elapsedRealtime()>end) break;
             SystemClock.sleep(120);
         }
+        return ready.get();
     }
 
     private void pedalPress() {
@@ -171,7 +178,7 @@ public class FaristolTest {
             String atPage = "Object.keys(localStorage).some(k=>k.startsWith('page:ink1/fixture/') && localStorage[k]==='%d')";
             waitFor(atPage.formatted(0));
             waitFor("innerHeight>innerWidth && document.hasFocus()");
-            waitForImmersive();
+            boolean immersive = waitForImmersive();
             pedalPress();
             waitFor(atPage.formatted(1));
             assertTrue(js("window.turnsSeen===1"));
@@ -186,6 +193,7 @@ public class FaristolTest {
             runner.runOnMainSync(() -> activity.getOnBackPressedDispatcher().onBackPressed());
             waitFor("!document.querySelector('.stand')");
             checkScreen(false);
+            assertTrue(windowState,immersive);
         } finally {
             runner.runOnMainSync(activity::finish);
         }
