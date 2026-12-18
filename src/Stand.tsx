@@ -15,6 +15,7 @@ type Props = {
   chords: boolean
   moment?: string
   note?: string
+  slotId?: string
   previous: boolean
   start: 'first' | 'last' | 'resume'
   move: (n: Direction) => void
@@ -134,7 +135,10 @@ function Leaf({sheet, num, color, visible, failure, undo, selected, pick}: {
   </div>
 }
 
-export function Stand({song,following,chords,moment,note,previous,start,move,close,rehearse}:Props) {
+export function Stand({song,following,chords,moment,note,slotId,previous,start,move,close,rehearse}:Props) {
+  // The same song can occur more than once in a celebration. Ink belongs
+  // to the score, while the page belongs to this occurrence.
+  const pageKey = (s: Sheet) => 'page:' + s.key + (slotId ? ':' + slotId : '')
   const cache=useRef(new Map<Song,Promise<Sheet>>()).current
   const [sheet, show]=useState<Sheet>()
   const [page,go]=useState(0)
@@ -186,7 +190,7 @@ export function Stand({song,following,chords,moment,note,previous,start,move,clo
     get(song).then(s=>{
       if(stopped)return
       const end=s.doc.numPages-1
-      const saved=Number(localStorage.getItem('page:'+s.key)) || 0
+      const saved=Number(localStorage.getItem(pageKey(s))) || 0
       const n=start==='last'?end:start==='resume'?Math.min(end,Math.max(0,saved)):0
       go(n);select(n);show(s)
       if (following && (following.xml || following.pdf)) timer=window.setTimeout(()=>{
@@ -194,9 +198,9 @@ export function Stand({song,following,chords,moment,note,previous,start,move,clo
       },300)
     }).catch(()=>{if(!stopped)fail('No s’ha pogut maquetar aquesta peça. Pots obrir el lector d’assaig.')})
     return ()=>{stopped=true;clearTimeout(timer)}
-  },[song,following,chords])
+  },[song,following,chords,slotId])
   useEffect(()=>{
-    if (sheet) localStorage.setItem('page:'+sheet.key,String(page))
+    if (sheet) localStorage.setItem(pageKey(sheet),String(page))
   },[sheet,page])
   function turn(direction:Direction) {
     if (color) return
@@ -218,7 +222,7 @@ export function Stand({song,following,chords,moment,note,previous,start,move,clo
       const step=pedal(e.key)
       if(!step || (e.key===' ' && controls && e.target instanceof HTMLButtonElement))return
       e.preventDefault()
-      if(!e.repeat && sheet) turn(step)
+      if(!e.repeat && (sheet || error)) turn(step)
     }
     window.addEventListener('keydown',key)
     window.addEventListener('cantus-back',back)
@@ -243,7 +247,7 @@ export function Stand({song,following,chords,moment,note,previous,start,move,clo
         else if (!locked) turn(n)
         else tell('Toc bloquejat · Toca el centre per desbloquejar')
       }}>
-      {sheet && slots.map(n=><Leaf key={sheet.key+n} sheet={sheet} num={n} visible={n>=first&&n<=last}
+      {sheet && slots.map(n=><Leaf key={sheet.key+':'+n} sheet={sheet} num={n} visible={n>=first&&n<=last}
         color={color} selected={chosen===n} pick={()=>select(n)} failure={fail} undo={undo}/>)}
       {!sheet && !error && <span className="sheetLoading">Preparant la partitura…</span>}
     </div>

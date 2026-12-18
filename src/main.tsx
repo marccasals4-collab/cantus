@@ -101,6 +101,13 @@ function App({ session, leave }: { session: Session; leave: () => void }) {
     if (selected) localStorage.setItem('cantus:last', selected)
     if (mass) localStorage.setItem('cantus:mass', mass.id)
   }, [selected, mass?.id])
+  const bookmarkKey = mass && 'cantus:bookmark:' + mass.id
+  const resumeSlot = android && mass
+    ? mass.slots.findIndex(s => s.id === localStorage.getItem(bookmarkKey))
+    : -1
+  useEffect(() => {
+    if (android && stand && entry) localStorage.setItem(bookmarkKey, entry.id)
+  }, [stand, bookmarkKey, entry?.id])
   const groups = [...new Set(songs.map((s) => s.collection).filter((v): v is string => !!v))]
   const instruments = [...new Set(songs.map((s) => s.forces).filter((v): v is string => !!v))]
   const matches = songs.filter(
@@ -208,9 +215,9 @@ function App({ session, leave }: { session: Session; leave: () => void }) {
     window.addEventListener('cantus-back',back)
     return ()=>{reading(false);window.removeEventListener('cantus-back',back)}
   },[perform,stand])
-  function performAt(n: number, chords = true) {
+  function performAt(n: number, chords = true, resumePage = false) {
     setChords(chords)
-    startFrom(n<0?'resume':'first')
+    startFrom(n < 0 || resumePage ? 'resume' : 'first')
     displayStand(android && (n>=0 || !!song?.pdf || !!song?.xml))
     index(n)
     focus(true)
@@ -436,6 +443,7 @@ function App({ session, leave }: { session: Session; leave: () => void }) {
           previous={slot>0}
           following={entry ? songs.find(s=>s.id===mass.slots[slot+1]?.songId) : undefined}
           moment={entry && (slot+1)+' / '+mass.slots.length+' · '+entry.moment}
+          slotId={entry && JSON.stringify([mass.id, entry.id])}
           note={entry?.note}
           start={startPage}
           move={(n)=>{ startFrom(n>0?'first':'last');index(slot+n) }}
@@ -512,6 +520,8 @@ function App({ session, leave }: { session: Session; leave: () => void }) {
           data={data}
           set={set}
           start={performAt}
+          resumeSlot={resumeSlot}
+          resume={() => performAt(resumeSlot, true, true)}
           print={() =>
             run('Preparant el dossier…', () =>
               dossier(

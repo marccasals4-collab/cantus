@@ -80,11 +80,15 @@ export function Planner({
   data,
   set,
   start,
+  resumeSlot,
+  resume,
   print,
 }: {
   data: Library
   set: (d: Library) => void
   start: (i: number) => void
+  resumeSlot: number
+  resume: () => void
   print: () => void
 }) {
   const [modal, open] = useState(''),
@@ -188,6 +192,11 @@ export function Planner({
                   Mode missa
                 </button>
               </div>
+              {resumeSlot >= 0 && (
+                <button className="btn pale resumeMass" onClick={resume}>
+                  Reprèn el cant {resumeSlot + 1} · {data.songs.find(s => s.id === mass.slots[resumeSlot].songId)?.title}
+                </button>
+              )}
               {!mass.slots.length && (
                 <p>
                   {data.songs.length
