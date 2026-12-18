@@ -62,6 +62,10 @@ public class MainActivity extends BridgeActivity {
     void readingMode(boolean enabled, boolean pages) {
         stand = enabled && pages;
         reading = enabled;
+        // A hardware keyboard can be routed through the IME even when it is hidden.
+        // The stand has no text fields. Restore normal input for all other screens.
+        if (stand) getWindow().addFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM);
+        else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM);
         WindowInsetsControllerCompat bars = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
         if (enabled) {
             if (pages) {
