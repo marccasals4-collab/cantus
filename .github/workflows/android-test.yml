@@ -24,14 +24,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 18
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: 24
           cache: npm
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 21
@@ -44,8 +44,8 @@ jobs:
       - name: Prepara la tauleta de prova
         run: |
           image="system-images;android-36;google_apis;x86_64"
-          sdkmanager "platforms;android-36" "build-tools;36.0.0" "platform-tools" "emulator" "$image" >/dev/null
-          avdmanager create avd --name cantus --package "$image" --force <<< "no"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" "platform-tools" "emulator" "$image" >/dev/null
+          "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --name cantus --package "$image" --force <<< "no"
           cat >> "$HOME/.android/avd/cantus.avd/config.ini" <<'CONFIG'
           hw.lcd.width=1000
           hw.lcd.height=1600
@@ -57,6 +57,7 @@ jobs:
       - name: Prova el faristol a Android 16
         working-directory: android
         run: |
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
           "$ANDROID_HOME/emulator/emulator" -avd cantus -no-window -no-snapshot -no-boot-anim -no-audio -no-metrics -gpu swiftshader -accel on > "$RUNNER_TEMP/emulator.log" 2>&1 &
           trap 'adb emu kill || true' EXIT
           ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest
