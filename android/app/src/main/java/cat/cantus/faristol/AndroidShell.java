@@ -54,7 +54,7 @@ final class AndroidShell {
                 return true;
             });
         }
-        screen.getBridge().getWebView().setBackgroundColor(0xff143f36);
+        screen.getBridge().getWebView().setBackgroundColor(0xfff7f5ef);
         panes.setAlpha(0f);
         ViewCompat.setOnApplyWindowInsetsListener(root,(view,insets)->{
             Insets safe = insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
@@ -111,7 +111,7 @@ final class AndroidShell {
         float scale=root.getResources().getConfiguration().fontScale;
         int logoHeight=compact ? 0 : dp(64);
         int min=logoHeight+Math.round(dp(compact?62:94)*Math.max(1f,scale))+dp(26);
-        int max=compact ? dp(116) : dp(410);
+        int max=compact ? dp(116) : dp(560);
         size(hero,-1,Math.max(min,Math.min(max,Math.round(space*.39f))));
         hero.setPadding(side,0,side,dp(18));
         login.findViewById(R.id.login_logo).setVisibility(compact ? View.GONE : View.VISIBLE);
@@ -148,6 +148,7 @@ final class AndroidShell {
         syncing=false;
         if (!ready) {
             ready=true;
+            root.findViewById(R.id.opening).setVisibility(View.GONE);
             submit=null;
             if (login!=null) {
                 ((EditText)login.findViewById(R.id.login_password)).getText().clear();
@@ -171,6 +172,7 @@ final class AndroidShell {
         if (login==null) {
             login=(ScrollView)activity.getLayoutInflater().inflate(R.layout.cantus_login,root,false);
             root.addView(login,root.indexOfChild(status));
+            root.findViewById(R.id.opening).setVisibility(View.GONE);
             login.requestFocus();
         }
         submit=handler;

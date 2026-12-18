@@ -110,6 +110,7 @@ jobs:
           if [[ ${{ matrix.api }} == 35 ]]; then
             adb shell wm size 720x1600
             adb shell wm density 300
+            adb shell settings put secure show_ime_with_hard_keyboard 1
             sleep 3
           fi
           ../scripts/test-android-update.sh || {

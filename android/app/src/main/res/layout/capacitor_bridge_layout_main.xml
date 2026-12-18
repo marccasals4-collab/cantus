@@ -4,6 +4,15 @@
     android:id="@+id/window_frame"
     android:layout_width="match_parent" android:layout_height="match_parent"
     android:background="@color/cantus_deep">
+    <LinearLayout android:id="@+id/opening" android:orientation="vertical"
+        android:gravity="center" android:layout_gravity="center"
+        android:layout_width="wrap_content" android:layout_height="wrap_content">
+        <ImageView android:layout_width="56dp" android:layout_height="60dp"
+            android:src="@drawable/cantus_pipes" android:importantForAccessibility="no"/>
+        <ProgressBar style="?android:attr/progressBarStyleSmall" android:layout_marginTop="18dp"
+            android:layout_width="28dp" android:layout_height="28dp"
+            android:indeterminateTint="#FFFAF1" android:contentDescription="@string/login_progress"/>
+    </LinearLayout>
     <LinearLayout android:id="@+id/app_panes"
         android:layout_width="match_parent" android:layout_height="match_parent"
         android:orientation="horizontal" android:background="@color/cantus_surface">

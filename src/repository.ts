@@ -61,7 +61,9 @@ export async function connect(password: string, remember = false) {
       if (android) await seal('session', new Blob([token]))
       else localStorage.setItem(sessionKey, token)
     } catch {
-      throw Error('Aquest navegador no permet recordar la sessió. Desmarca la casella per entrar.')
+      throw Error(android
+        ? 'No s’ha pogut desar la sessió. Desactiva «Recorda’m» per entrar.'
+        : 'Aquest navegador no permet recordar la sessió. Desmarca la casella per entrar.')
     }
   } else await forget()
   return session
