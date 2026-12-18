@@ -10,6 +10,9 @@ import android.graphics.pdf.PdfDocument;
 import android.os.SystemClock;
 import android.util.Base64;
 import android.view.KeyEvent;
+import android.view.InputDevice;
+import android.view.KeyCharacterMap;
+import android.view.WindowInsets;
 import android.view.MotionEvent;
 import android.view.WindowManager;
 import android.webkit.WebView;
@@ -93,6 +96,32 @@ public class FaristolTest {
         fail("KEEP_SCREEN_ON expected "+on);
     }
 
+    private void waitForImmersive() {
+        AtomicBoolean ready = new AtomicBoolean();
+        long end = SystemClock.elapsedRealtime()+15000;
+        while (!ready.get()) {
+            runner.runOnMainSync(() -> {
+                WebView web = activity.getBridge().getWebView();
+                WindowInsets insets = web.getRootWindowInsets();
+                ready.set(web.hasWindowFocus() && web.hasFocus() && insets!=null
+                    && !insets.isVisible(WindowInsets.Type.statusBars())
+                    && !insets.isVisible(WindowInsets.Type.navigationBars())
+                    && !insets.isVisible(WindowInsets.Type.ime()));
+            });
+            if (SystemClock.elapsedRealtime()>end) fail("Immersive mode or keyboard focus unavailable");
+            SystemClock.sleep(120);
+        }
+    }
+
+    private void pedalPress() {
+        long start = SystemClock.uptimeMillis();
+        for (int action : new int[]{KeyEvent.ACTION_DOWN,KeyEvent.ACTION_UP}) {
+            KeyEvent key = new KeyEvent(start,SystemClock.uptimeMillis(),action,KeyEvent.KEYCODE_PAGE_DOWN,
+                0,0,KeyCharacterMap.VIRTUAL_KEYBOARD,0,0,InputDevice.SOURCE_KEYBOARD);
+            runner.runOnMainSync(() -> assertTrue("Page Down handled by the activity",activity.dispatchKeyEvent(key)));
+        }
+    }
+
     private void tap(float fraction) {
         runner.runOnMainSync(() -> {
             WebView web = activity.getBridge().getWebView();
@@ -142,10 +171,16 @@ public class FaristolTest {
             String atPage = "Object.keys(localStorage).some(k=>k.startsWith('page:ink1/fixture/') && localStorage[k]==='%d')";
             waitFor(atPage.formatted(0));
             waitFor("innerHeight>innerWidth && document.hasFocus()");
-            runner.sendKeyDownUpSync(KeyEvent.KEYCODE_PAGE_DOWN);
+            waitForImmersive();
+            pedalPress();
             waitFor(atPage.formatted(1));
+            assertTrue(js("window.turnsSeen===1"));
             tap(0.13f);
             waitFor(atPage.formatted(0));
+            // Also go through Android's input dispatcher with the IME hidden.
+            runner.sendKeyDownUpSync(KeyEvent.KEYCODE_PAGE_DOWN);
+            waitFor(atPage.formatted(1));
+            assertTrue(js("window.turnsSeen===2"));
             runner.runOnMainSync(() -> activity.getOnBackPressedDispatcher().onBackPressed());
             waitFor("document.querySelector('.standTop button')");
             runner.runOnMainSync(() -> activity.getOnBackPressedDispatcher().onBackPressed());

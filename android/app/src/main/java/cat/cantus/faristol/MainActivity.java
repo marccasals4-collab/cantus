@@ -64,6 +64,10 @@ public class MainActivity extends BridgeActivity {
         reading = enabled;
         WindowInsetsControllerCompat bars = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
         if (enabled) {
+            if (pages) {
+                bridge.getWebView().requestFocus();
+                bars.hide(WindowInsetsCompat.Type.ime());
+            }
             getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
             bars.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
             bars.hide(WindowInsetsCompat.Type.systemBars());
