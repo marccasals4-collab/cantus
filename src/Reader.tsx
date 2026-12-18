@@ -25,6 +25,7 @@ import {
   PanelLeftClose,
 } from 'lucide-react'
 import { barAt, keyLabel, readScore, type Song } from './music'
+import { android } from './device'
 import { Score } from './Score'
 import { Icon, Modal, Step, Select } from './ui'
 import { clock, usePlayer, type Hands, type Sound } from './audio'
@@ -142,6 +143,7 @@ export function Reader({
   const close = () => setPanel('')
   const wasMobile = useRef(innerWidth <= 800)
   useEffect(() => {
+    if (android) return
     const resize = () => {
       const mobile = innerWidth <= 800
       if (mobile !== wasMobile.current) {

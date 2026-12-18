@@ -1,0 +1,5 @@
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:id="@+id/tab_book" android:title="@string/nav_book" android:icon="@drawable/nav_book" />
+    <item android:id="@+id/tab_mass" android:title="@string/nav_mass" android:icon="@drawable/nav_mass" />
+    <item android:id="@+id/tab_chords" android:title="@string/nav_chords" android:icon="@drawable/nav_chords" />
+</menu>

@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/login" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:theme="@style/CantusUi" android:background="@color/cantus_surface"
+    android:fillViewport="true" android:scrollbars="none" android:overScrollMode="ifContentScrolls">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical" android:gravity="center_horizontal"
+        android:focusable="true" android:focusableInTouchMode="true">
+        <LinearLayout android:id="@+id/login_hero" android:layout_width="match_parent"
+            android:layout_height="260dp" android:gravity="center" android:orientation="vertical"
+            android:background="@drawable/login_header" android:paddingBottom="18dp">
+            <ImageView android:id="@+id/login_logo" android:layout_width="52dp" android:layout_height="56dp"
+                android:layout_marginBottom="6dp" android:src="@drawable/cantus_pipes"
+                android:importantForAccessibility="no"/>
+            <TextView android:id="@+id/login_brand" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:fontFamily="serif" android:text="@string/app_name" android:textColor="#FFFAF1"
+                android:includeFontPadding="false" android:letterSpacing="-0.035" android:textSize="48sp"/>
+            <TextView android:id="@+id/login_subtitle" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginTop="6dp" android:text="@string/login_subtitle" android:textColor="#D3E5DB" android:textSize="16sp"/>
+        </LinearLayout>
+        <LinearLayout android:id="@+id/login_form" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:orientation="vertical"
+            android:paddingHorizontal="24dp" android:paddingBottom="24dp" android:paddingTop="32dp">
+            <com.google.android.material.textfield.TextInputLayout
+                android:id="@+id/login_field" android:layout_width="match_parent" android:layout_height="wrap_content"
+                style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+                android:hint="@string/login_password" app:startIconDrawable="@drawable/cantus_lock"
+                app:endIconMode="password_toggle" app:endIconContentDescription="@string/eye_visible"
+                app:boxCornerRadiusTopStart="14dp" app:boxCornerRadiusTopEnd="14dp"
+                app:boxCornerRadiusBottomStart="14dp" app:boxCornerRadiusBottomEnd="14dp">
+                <com.google.android.material.textfield.TextInputEditText
+                    android:id="@+id/login_password" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:minHeight="60dp" android:textSize="17sp" android:singleLine="true"
+                    android:autofillHints="password" android:imeOptions="actionDone|flagNoExtractUi"
+                    android:saveEnabled="false" android:inputType="textPassword" android:maxLength="128"/>
+            </com.google.android.material.textfield.TextInputLayout>
+            <LinearLayout android:id="@+id/login_choice" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:layout_marginTop="16dp"
+                android:minHeight="72dp" android:gravity="center_vertical" android:orientation="horizontal"
+                android:background="?attr/selectableItemBackground" android:importantForAccessibility="no">
+                <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+                    android:layout_marginEnd="14dp" android:orientation="vertical">
+                    <TextView android:id="@+id/login_remember" android:layout_width="match_parent"
+                        android:layout_height="wrap_content" android:labelFor="@id/remember"
+                        android:text="@string/login_remember" android:textColor="@color/cantus_text"
+                        android:textSize="16sp" android:fontFamily="sans-serif-medium"/>
+                    <TextView android:id="@+id/login_hint" android:layout_width="match_parent"
+                        android:layout_height="wrap_content" android:layout_marginTop="5dp"
+                        android:text="@string/login_offline" android:textSize="14sp"
+                        android:textColor="@color/cantus_muted"/>
+                </LinearLayout>
+                <com.google.android.material.materialswitch.MaterialSwitch
+                    android:id="@+id/remember" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:minHeight="48dp" android:checked="true" android:saveEnabled="false"/>
+            </LinearLayout>
+            <com.google.android.material.button.MaterialButton android:id="@+id/login_submit"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="28dp" android:minHeight="56dp" android:insetTop="0dp"
+                android:insetBottom="0dp" app:cornerRadius="28dp"
+                android:text="@string/login_submit" android:textSize="17sp" android:textAllCaps="false"/>
+            <com.google.android.material.progressindicator.LinearProgressIndicator
+                android:id="@+id/login_progress" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:layout_marginTop="16dp"
+                android:indeterminate="true" android:visibility="invisible"/>
+        </LinearLayout>
+    </LinearLayout>
+</ScrollView>

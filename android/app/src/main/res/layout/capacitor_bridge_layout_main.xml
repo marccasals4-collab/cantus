@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/window_frame"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@color/cantus_deep">
+    <LinearLayout android:id="@+id/app_panes"
+        android:layout_width="match_parent" android:layout_height="match_parent"
+        android:orientation="horizontal" android:background="@color/cantus_surface">
+        <com.google.android.material.navigationrail.NavigationRailView
+            android:id="@+id/tab_rail" android:theme="@style/CantusUi"
+            android:layout_width="96dp" android:layout_height="match_parent"
+            android:background="@color/cantus_surface" android:visibility="gone"
+            app:menu="@menu/cantus_tabs" app:menuGravity="center"
+            app:labelVisibilityMode="labeled" app:itemIconSize="24dp"/>
+        <LinearLayout android:orientation="vertical"
+            android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent">
+            <com.getcapacitor.CapacitorWebView android:id="@+id/webview"
+                android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" />
+            <com.google.android.material.bottomnavigation.BottomNavigationView
+                android:id="@+id/tab_bottom" android:theme="@style/CantusUi"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:background="@color/cantus_surface" android:visibility="gone"
+                app:labelVisibilityMode="labeled" app:itemHorizontalTranslationEnabled="false"
+                app:menu="@menu/cantus_tabs" app:itemIconSize="24dp"/>
+        </LinearLayout>
+    </LinearLayout>
+    <View android:id="@+id/status_background" android:layout_width="match_parent"
+        android:layout_height="0dp" android:background="@color/cantus_deep"/>
+</FrameLayout>
