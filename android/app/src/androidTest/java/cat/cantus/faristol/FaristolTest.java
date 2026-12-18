@@ -10,6 +10,11 @@ import android.graphics.pdf.PdfDocument;
 import android.os.SystemClock;
 import android.util.Base64;
 import android.view.KeyEvent;
+import android.view.View;
+import android.widget.EditText;
+import android.graphics.Bitmap;
+import java.io.File;
+import java.io.FileOutputStream;
 import android.view.InputDevice;
 import android.view.KeyCharacterMap;
 import android.view.WindowInsets;
@@ -147,6 +152,47 @@ public class FaristolTest {
         });
     }
 
+    private void capture(String label) throws Exception {
+        if (!"before".equals(InstrumentationRegistry.getArguments().getString("phase"))) return;
+        SystemClock.sleep(450);
+        Bitmap screen=runner.getUiAutomation().takeScreenshot();
+        if (screen==null) return;
+        try (FileOutputStream stream=new FileOutputStream(new File(activity.getExternalFilesDir(null),"check-"+label+".png"))) {
+            screen.compress(Bitmap.CompressFormat.PNG,100,stream);
+        } finally {screen.recycle();}
+    }
+
+    private void waitNative(int resource) {
+        long end=SystemClock.elapsedRealtime()+25000;
+        AtomicBoolean visible=new AtomicBoolean();
+        while (!visible.get()) {
+            runner.runOnMainSync(()->{
+                View v=activity.findViewById(resource);
+                visible.set(v!=null && v.isShown() && v.getWidth()>0 && v.isEnabled());
+            });
+            if (SystemClock.elapsedRealtime()>end) fail("Missing Android control "+resource);
+            if (!visible.get()) SystemClock.sleep(200);
+        }
+    }
+
+    private void openBook(boolean update) throws Exception {
+        waitNative(R.id.tab_bottom);
+        waitFor("document.querySelector('.withShell .song')");
+        if (!update) {
+            capture("book");
+            runner.runOnMainSync(()->activity.findViewById(R.id.tab_bottom).findViewById(R.id.tab_mass).performClick());
+            waitFor("document.querySelector('.page h1')?.textContent==='Misses'");
+            runner.runOnMainSync(()->activity.getOnBackPressedDispatcher().onBackPressed());
+            waitFor("document.querySelector('.withShell .song')");
+        }
+        if (js("innerWidth<=800")) {
+            assertTrue(js("document.documentElement.scrollWidth===innerWidth && !document.querySelector('.reader')"));
+            js("document.querySelector('.phoneLibrary .item').click()");
+        }
+        waitFor("document.querySelector('button[title=\"Mode missa\"]')");
+        if (!update) capture("reader");
+    }
+
     @Test public void readAndTurn() throws Exception {
         String phase = InstrumentationRegistry.getArguments().getString("phase", "debug");
         boolean update = phase.equals("after");
@@ -158,7 +204,7 @@ public class FaristolTest {
         try {
             if (update) {
                 // A new process with a newer version and no network or server stub.
-                waitFor("document.querySelector('button[title=\"Mode missa\"]')");
+                openBook(true);
                 assertEquals("fixture",evaluate("localStorage['cantus:last']").replace("\"", ""));
                 js("document.querySelector('button[title=\"Mode missa\"]').click()");
                 waitFor("document.querySelector('.leafSlot:not(.waiting) canvas')?.clientWidth>200");
@@ -167,13 +213,27 @@ public class FaristolTest {
                 checkScreen(true);
                 return;
             }
-            waitFor("document.querySelector('#password') && window.Capacitor?.nativePromise");
+            waitFor("window.Capacitor?.nativePromise");
+            waitNative(R.id.login_submit);
+            capture("login");
+            runner.runOnMainSync(()->{
+                View form=activity.findViewById(R.id.login_form);
+                View root=activity.findViewById(R.id.window_frame);
+                int[] xy=new int[2];
+                form.getLocationInWindow(xy);
+                assertTrue("Centred login",Math.abs(2*xy[0]+form.getWidth()-root.getWidth())<=2);
+                assertTrue("Full-width login", activity.findViewById(R.id.login).getWidth()==root.getWidth());
+                assertTrue("Native password",activity.findViewById(R.id.login_password) instanceof EditText);
+            });
             assertTrue(js("""
                 (() => {
                   const cap=window.Capacitor, original=cap.nativePromise.bind(cap)
                   cap.nativePromise=async (plugin,op,o)=>{
                     if(plugin!=='CantusDevice' || op!=='post') return original(plugin,op,o)
-                    if(o.path==='/login?remember=1') return {status:200,text:(Date.now()+3600000)+'.fixture'}
+                    if(o.path==='/login?remember=1') {
+                      if(o.header==='fixture'||o.header.length!==36)throw Error('Expected single-use ticket')
+                      return {status:200,text:(Date.now()+3600000)+'.fixture'}
+                    }
                     if(o.path==='/check') return {status:200,text:'fixture'}
                     if(o.path==='/read'){
                       await original(plugin,'append',{id:o.id,data:'%s'})
@@ -181,16 +241,16 @@ public class FaristolTest {
                     }
                     throw Error('unexpected request')
                   }
-                  document.querySelector('[name=remember]').checked=true
                   window.turnsSeen=0
                   window.addEventListener('cantus-next',()=>window.turnsSeen++)
-                  document.querySelector('#password').blur()
-                  document.querySelector('#password').value='fixture'
-                  document.querySelector('button[type=submit]').click()
                   return true
                 })()
                 """.formatted(Base64.encodeToString(zip,Base64.NO_WRAP),zip.length)));
-            waitFor("document.querySelector('button[title=\"Mode missa\"]')");
+            runner.runOnMainSync(()->{
+                ((EditText)activity.findViewById(R.id.login_password)).setText("fixture");
+                activity.findViewById(R.id.login_submit).performClick();
+            });
+            openBook(false);
             js("document.querySelector('button[title=\"Mode missa\"]').click()");
             waitFor("document.querySelector('.leafSlot:not(.waiting) canvas')?.clientWidth>200");
             checkScreen(true);

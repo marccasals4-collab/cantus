@@ -1,0 +1,33 @@
+<resources>
+    <color name="cantus_deep">#143F36</color>
+    <color name="cantus_green">#17664F</color>
+    <color name="cantus_wash">#D5EBDF</color>
+    <color name="cantus_surface">#F9FAF6</color>
+    <color name="cantus_text">#18362E</color>
+    <color name="cantus_muted">#51655D</color>
+    <style name="CantusUi" parent="Theme.Material3.Light.NoActionBar">
+        <item name="colorPrimary">@color/cantus_green</item>
+        <item name="colorOnPrimary">@android:color/white</item>
+        <item name="colorSurface">@color/cantus_surface</item>
+        <item name="colorOnSurface">@color/cantus_text</item>
+        <item name="colorOnSurfaceVariant">@color/cantus_muted</item>
+        <item name="colorSecondaryContainer">@color/cantus_wash</item>
+        <item name="colorOnSecondaryContainer">@color/cantus_deep</item>
+        <item name="colorControlActivated">@color/cantus_green</item>
+        <item name="colorOutline">#789185</item>
+        <item name="colorError">#A22C21</item>
+        <item name="android:fontFamily">sans-serif</item>
+    </style>
+    <string name="nav_book">Cançoner</string>
+    <string name="nav_mass">Misses</string>
+    <string name="nav_chords">Progressions</string>
+    <string name="login_subtitle">Cançoner litúrgic</string>
+    <string name="login_password">Contrasenya</string>
+    <string name="login_remember">Recorda’m durant 30 dies</string>
+    <string name="login_offline">Podràs obrir el cançoner sense connexió.</string>
+    <string name="login_temporary">Caldrà connexió per tornar a entrar.</string>
+    <string name="login_submit">Entra a Cantus</string>
+    <string name="login_progress">Obrint el cançoner…</string>
+    <string name="login_empty">Escriu la contrasenya del cançoner.</string>
+    <string name="eye_visible">Mostra la contrasenya</string>
+</resources>

@@ -24,7 +24,32 @@ public class CantusDevice extends Plugin {
     private static final int LIMIT = 90_000_000;
     private final ExecutorService io = Executors.newSingleThreadExecutor();
 
-    @Override protected void handleOnDestroy() { io.shutdown(); }
+    private record Login(String ticket,String password,boolean remember) {}
+    private final java.util.concurrent.atomic.AtomicReference<Login> login = new java.util.concurrent.atomic.AtomicReference<>();
+    @Override protected void handleOnDestroy() { login.set(null); io.shutdown(); }
+
+    @PluginMethod public void credentials(PluginCall call) {
+        login.set(null);
+        MainActivity activity=(MainActivity)getActivity();
+        activity.runOnUiThread(() -> activity.shell.showLogin(call.getString("error",""),(password,remember)->{
+            // The bridge gets a single-use ticket. Only the native HTTPS login sends the password.
+            String ticket=java.util.UUID.randomUUID().toString();
+            login.set(new Login(ticket,password,remember));
+            JSObject result=new JSObject();
+            result.put("ticket",ticket);
+            result.put("remember",remember);
+            call.resolve(result);
+        }));
+    }
+
+    @PluginMethod public void navigation(PluginCall call) {
+        login.set(null);
+        MainActivity activity=(MainActivity)getActivity();
+        activity.runOnUiThread(() -> {
+            activity.shell.navigate(call.getInt("tab",0),call.getBoolean("detail",false),call.getBoolean("blocked",false));
+            call.resolve();
+        });
+    }
 
     @PluginMethod public void version(PluginCall call) {
         JSObject info = new JSObject();
@@ -113,7 +138,14 @@ public class CantusDevice extends Plugin {
                 String path = call.getString("path", "");
                 if (!path.matches("/(login([?]remember=1)?|read|check|write|versions|backup)")) throw new IOException();
                 File f = file(call);
-                byte[] header = call.getString("header", "").getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                String value=call.getString("header", "");
+                if (path.startsWith("/login")) {
+                    Login pending=login.getAndSet(null);
+                    if (pending==null || !pending.ticket().equals(value) || pending.remember()!=path.endsWith("?remember=1")
+                            || f.exists()) throw new IOException();
+                    value=pending.password();
+                }
+                byte[] header = value.getBytes(java.nio.charset.StandardCharsets.UTF_8);
                 long size = header.length + f.length();
                 if (size > LIMIT || header.length > 1024) throw new IOException();
                 conn = (HttpURLConnection)new URL(HOST + path).openConnection();

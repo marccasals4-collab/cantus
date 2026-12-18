@@ -11,12 +11,15 @@ import com.getcapacitor.BridgeActivity;
 import java.io.File;
 
 public class MainActivity extends BridgeActivity {
+    AndroidShell shell;
     private boolean reading;
     private boolean stand;
 
     @Override public void onCreate(Bundle state) {
         registerPlugin(CantusDevice.class);
         super.onCreate(state);
+        if (bridge == null) return;
+        shell = new AndroidShell(this);
         if (state == null) {
             File[] files = getCacheDir().listFiles((dir, name) -> name.startsWith("cantus-transfer-"));
             if (files != null) for (File file : files) file.delete();
@@ -62,6 +65,7 @@ public class MainActivity extends BridgeActivity {
     void readingMode(boolean enabled, boolean pages) {
         stand = enabled && pages;
         reading = enabled;
+        shell.reading(enabled);
         // A hardware keyboard can be routed through the IME even when it is hidden.
         // The stand has no text fields. Restore normal input for all other screens.
         if (stand) getWindow().addFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM);
@@ -81,8 +85,14 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    @Override public void onConfigurationChanged(android.content.res.Configuration config) {
+        super.onConfigurationChanged(config);
+        if (shell!=null) shell.layout();
+    }
+
     @Override public void onWindowFocusChanged(boolean focus) {
         super.onWindowFocusChanged(focus);
+        if (focus && shell!=null) shell.layout();
         if (focus && reading) readingMode(true, stand);
     }
 }

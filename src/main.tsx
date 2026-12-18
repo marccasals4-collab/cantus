@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
+  ArrowLeft,
+  Maximize2,
   BookOpen,
   CalendarDays,
   Check,
@@ -26,7 +28,7 @@ import { type Library, type Song, moments, seasons, transpose } from './music'
 import { backup, download, previousLibrary, parseFile, restore } from './store'
 import { readCollection } from './catalog'
 import { Stand } from './Stand'
-import { android, reading } from './device'
+import { android, nativeShell, navigation, reading } from './device'
 import { useUpdates, Updates } from './Updates'
 import { Entry } from './Entry'
 import { Failure, forget, resume, savedToken, sessionKey, type Session } from './repository'
@@ -37,6 +39,7 @@ import { Cover, Icon, Logo, Modal, Select } from './ui'
 import { Planner, Progressions, MassForm, makeSlot, dateOf } from './Sections'
 import type { Sound } from './audio'
 import './style.css'
+import './android.css'
 
 const normalize = (s: string) =>
   s
@@ -66,6 +69,21 @@ if (!android && import.meta.env.PROD && location.protocol !== 'file:' && 'servic
 function App({ session, leave }: { session: Session; leave: () => void }) {
   const [tab, go] = useState(0),
     [side, toggle] = useState(() => innerWidth > 800)
+  const [narrow,setNarrow] = useState(() => android && innerWidth <= 800)
+  const [detail,showDetail] = useState(false)
+  const listOnly = narrow && !detail
+  const listScroll = useRef(0)
+  const songList = useRef<HTMLDivElement>(null)
+  useEffect(()=>{
+    if (!android) return
+    const resize=()=>{
+      const phone=innerWidth<=800
+      setNarrow(phone)
+      if (!phone) toggle(true)
+    }
+    window.addEventListener('resize',resize)
+    return ()=>window.removeEventListener('resize',resize)
+  },[])
   const [search, query] = useState(''),
     [moment, pick] = useState('Tots els moments'),
     [season, seasonal] = useState('Tots els temps'),
@@ -112,29 +130,19 @@ function App({ session, leave }: { session: Session; leave: () => void }) {
   }, [stand, bookmarkKey, entry?.id])
   const groups = [...new Set(songs.map((s) => s.collection).filter((v): v is string => !!v))]
   const instruments = [...new Set(songs.map((s) => s.forces).filter((v): v is string => !!v))]
+  const searchIndex = useMemo(()=>songs.map(s=>normalize([
+    s.title,s.ref,s.author,s.moment,s.season,s.notes,s.forces,s.collection,s.keywords,
+    ...(s.also || []), ...(s.times || []),
+  ].join(' '))),[songs])
+  const needle=normalize(search)
   const matches = songs.filter(
-    (s) =>
+    (s,i) =>
       (!fav || s.favorite) &&
       (moment === 'Tots els moments' || s.moment === moment || s.also?.includes(moment)) &&
       (season === 'Tots els temps' || s.season === season || s.times?.includes(season)) &&
       (collection === 'Tots els grups' || s.collection === collection) &&
       (forces === 'Totes les formacions' || s.forces === forces) &&
-      (!search.trim() ||
-        normalize(
-          [
-            s.title,
-            s.ref,
-            s.author,
-            s.moment,
-            s.season,
-            s.notes,
-            s.forces,
-            s.collection,
-            s.keywords,
-            ...(s.also || []),
-            ...(s.times || []),
-          ].join(' '),
-        ).includes(normalize(search))),
+      (!needle || searchIndex[i].includes(needle)),
   )
   const currentFilter =
     moment !== 'Tots els moments'
@@ -157,8 +165,41 @@ function App({ session, leave }: { session: Session; leave: () => void }) {
   }
   function select(s: Song) {
     set({ ...data, selected: s.id })
-    if (innerWidth <= 800) toggle(false)
+    if (narrow) {
+      showDetail(true)
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+    } else if (innerWidth <= 800) toggle(false)
   }
+  function switchTab(n:number) {
+    if (n === 0 && tab === 0 && listOnly) songList.current?.scrollTo({top:0,behavior:'smooth'})
+    if (n === 0) showDetail(false)
+    go(n)
+  }
+  useEffect(()=>{
+    if (!android || !songList.current) return
+    songList.current.scrollTop=listScroll.current
+  },[tab,listOnly,perform])
+  useEffect(()=>{
+    if (!nativeShell) return
+    const update=()=>void navigation(tab,tab===0 && narrow && detail,!!busy || !!document.querySelector('dialog[open]')).catch(()=>{})
+    const observer=new MutationObserver(records=>{
+      if(records.some(r=>r.target instanceof HTMLDialogElement ||
+        [...r.removedNodes].some(n=>n instanceof HTMLDialogElement || (n instanceof Element && n.querySelector('dialog'))))) update()
+    })
+    observer.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['open']})
+    update()
+    return ()=>observer.disconnect()
+  },[tab,narrow,detail,busy,perform,modal])
+  useEffect(()=>{
+    if (!android) return
+    const chooseTab=(event:Event)=>{
+      const n=(event as Event & {tab:number}).tab
+      if (perform || busy || document.querySelector('dialog[open]') || ![0,1,2].includes(n)) return
+      switchTab(n)
+    }
+    window.addEventListener('cantus-tab',chooseTab)
+    return ()=>window.removeEventListener('cantus-tab',chooseTab)
+  },[tab,listOnly,perform,busy])
   function change(s: Song) {
     set({ ...data, songs: songs.map((x) => (s.id === x.id ? s : x)) })
   }
@@ -223,13 +264,15 @@ function App({ session, leave }: { session: Session; leave: () => void }) {
       const dialog=document.querySelector('dialog[open]')
       if (dialog) dialog.dispatchEvent(new Event('cancel',{cancelable:true}))
       else if (perform) exit()
-      else if (tab===0 && side && innerWidth<=800) toggle(false)
+      else if (tab!==0) switchTab(0)
+      else if (narrow && detail) showDetail(false)
+      else if (narrow && (search || filterActive || fav)) clear()
       else return
       event.preventDefault()
     }
     window.addEventListener('cantus-back',back)
     return ()=>window.removeEventListener('cantus-back',back)
-  },[perform,stand,side,tab])
+  },[perform,stand,detail,narrow,tab,search,filterActive,fav])
   function performAt(n: number, chords = true, resumePage = false) {
     setChords(chords)
     startFrom(n < 0 || resumePage ? 'resume' : 'first')
@@ -317,6 +360,7 @@ function App({ session, leave }: { session: Session; leave: () => void }) {
       )
     )
       return
+    if (narrow) showDetail(false)
     const next = songs.filter((s) => s.id !== song.id)
     set({
       ...data,
@@ -327,9 +371,9 @@ function App({ session, leave }: { session: Session; leave: () => void }) {
     close()
   }
   const sidebar = (
-    <aside className={'sidebar' + (side ? ' visible' : '')}>
+    <aside className={'sidebar' + (listOnly ? ' visible phoneLibrary' : side ? ' visible' : '')}>
       <div className="sidehead row">
-        <h2>Repertori</h2>
+        <h2>{listOnly ? 'Cançoner' : 'Repertori'}</h2>
         <span className="count">{songs.length}</span>
         <div className="grow" />
         <Icon title="Importa un cant" className="primary" onClick={() => open('import')}>
@@ -341,7 +385,10 @@ function App({ session, leave }: { session: Session; leave: () => void }) {
       </div>
       <div className="search row">
         <Search />
-        <input placeholder="Cerca un cant…" value={search} onChange={(e) => query(e.target.value)} />
+        <input placeholder={listOnly ? 'Cerca per títol, número MD o autor' : 'Cerca un cant…'}
+          aria-label="Cerca un cant" enterKeyHint="search" value={search}
+          onKeyDown={e=>{if(e.key==='Enter') {e.currentTarget.blur(); if(matches.length===1)select(matches[0])}}}
+          onChange={e=>{query(e.target.value); if(songList.current) songList.current.scrollTop=0}} />
         {search && (
           <Icon title="Esborra la cerca" onClick={() => query('')}>
             <X />
@@ -363,7 +410,15 @@ function App({ session, leave }: { session: Session; leave: () => void }) {
           <Heart fill={fav ? 'currentColor' : 'none'} />
         </Icon>
       </div>
-      <div className="songs">
+      <div className="songs" ref={songList} onScroll={e=>{listScroll.current=e.currentTarget.scrollTop}}>
+        {listOnly && song && (song.pdf || song.xml) && !needle && !filterActive && !fav && (
+          <button className="quickStand" onClick={()=>performAt(-1)}>
+            <Cover i={song.art}/>
+            <span className="grow"><small>Obre al faristol</small><strong>{song.title}</strong></span>
+            <Maximize2/>
+          </button>
+        )}
+        {listOnly && !!matches.length && <div className="songCaption">{fav ? 'Preferits' : needle || filterActive ? 'Resultats' : 'Tots els cants'} · {matches.length}</div>}
         {matches.map((s) => (
           <div key={s.id} className={'song row' + (song?.id === s.id ? ' selected' : '')}>
             <button
@@ -409,24 +464,26 @@ function App({ session, leave }: { session: Session; leave: () => void }) {
     </aside>
   )
   return (
-    <div className="app">
+    <div className={'app'+(nativeShell?' withShell':'')+(narrow && detail && tab===0?' readingSong':'')}>
       {!perform && (
         <header>
-          <button className="brand row" onClick={() => go(0)}>
+          {narrow && detail && tab===0 ? <button className="row toLibrary" onClick={()=>showDetail(false)}>
+            <ArrowLeft/> Cançoner
+          </button> : <button className="brand row" onClick={() => switchTab(0)}>
             <Logo />
             Cantus
-          </button>
-          <nav>
+          </button>}
+          {!nativeShell && <nav>
             {tabs.map((name, i) => {
               const I = icons[i]
               return (
-                <button key={i} className={tab === i ? 'chosen' : ''} onClick={() => go(i)}>
+                <button key={i} className={tab === i ? 'chosen' : ''} onClick={() => switchTab(i)}>
                   <I />
                   {name}
                 </button>
               )
             })}
-          </nav>
+          </nav>}
           <div className="row topTools">
             <button
               className="online row"
@@ -470,13 +527,13 @@ function App({ session, leave }: { session: Session; leave: () => void }) {
         <div className="desk">
           {!perform && (
             <>
-              {side && (
+              {!android && side && (
                 <button className="scrim" aria-label="Amaga la llista" onClick={() => toggle(false)} />
               )}
-              {sidebar}
+              {(!narrow || listOnly) && sidebar}
             </>
           )}
-          {song ? (
+          {listOnly && !perform ? null : song ? (
             <Reader
               key={song.id + '-' + slot + '-' + perform}
               song={song}
@@ -505,7 +562,7 @@ function App({ session, leave }: { session: Session; leave: () => void }) {
               focus={(chords) => (perform ? exit() : performAt(-1, chords))}
               stand={android ? chords=>{setChords(chords);startFrom('resume');displayStand(true)} : undefined}
               side={side}
-              toggleSide={() => toggle(!side)}
+              toggleSide={() => narrow ? showDetail(false) : toggle(!side)}
               sound={sound}
               setSound={setSound}
               sequence={
@@ -647,6 +704,7 @@ function App({ session, leave }: { session: Session; leave: () => void }) {
               if (adding) {
                 set({ ...data, songs: [draft, ...songs], selected: draft.id })
                 clear()
+                if (narrow) showDetail(true)
                 toggle(innerWidth > 800)
               } else change(draft)
               close()
