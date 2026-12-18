@@ -120,12 +120,17 @@ public class FaristolTest {
         return ready.get();
     }
 
-    private void pedalPress() {
+    private void pedalPress(boolean system) {
         long start = SystemClock.uptimeMillis();
         for (int action : new int[]{KeyEvent.ACTION_DOWN,KeyEvent.ACTION_UP}) {
             KeyEvent key = new KeyEvent(start,SystemClock.uptimeMillis(),action,KeyEvent.KEYCODE_PAGE_DOWN,
                 0,0,KeyCharacterMap.VIRTUAL_KEYBOARD,0,0,InputDevice.SOURCE_KEYBOARD);
-            runner.runOnMainSync(() -> assertTrue("Page Down handled by the activity",activity.dispatchKeyEvent(key)));
+            if (system) {
+                assertTrue("Android accepted the keyboard event",runner.getUiAutomation().injectInputEvent(key,true));
+                if (action==KeyEvent.ACTION_DOWN) SystemClock.sleep(60);
+            } else {
+                runner.runOnMainSync(() -> assertTrue("Page Down handled by the activity",activity.dispatchKeyEvent(key)));
+            }
         }
     }
 
@@ -179,13 +184,13 @@ public class FaristolTest {
             waitFor(atPage.formatted(0));
             waitFor("innerHeight>innerWidth && document.hasFocus()");
             boolean immersive = waitForImmersive();
-            pedalPress();
+            pedalPress(false);
             waitFor(atPage.formatted(1));
             assertTrue(js("window.turnsSeen===1"));
             tap(0.13f);
             waitFor(atPage.formatted(0));
             // Also go through Android's input dispatcher with the IME hidden.
-            runner.sendKeyDownUpSync(KeyEvent.KEYCODE_PAGE_DOWN);
+            pedalPress(true);
             waitFor(atPage.formatted(1));
             assertTrue(js("window.turnsSeen===2"));
             runner.runOnMainSync(() -> activity.getOnBackPressedDispatcher().onBackPressed());
