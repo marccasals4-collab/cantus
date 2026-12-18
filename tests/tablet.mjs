@@ -20,15 +20,29 @@ const buffers = new Map()
 const browser = await chromium.launch({executablePath:process.env.CHROMIUM})
 const ctx = await browser.newContext({hasTouch:true,viewport:{width:960,height:1536},serviceWorkers:'block'})
 const base='https://localhost/'
+let releaseStatus = 200, updates = 0, downloaded
+const apk='https://github.com/marccasals4-collab/cantus/releases/download/android-v1.0.2/Cantus-1.0.2.apk'
 const mime={'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.woff2':'font/woff2','.svg':'image/svg+xml'}
 await ctx.route('**/*',async r=>{
   const url=r.request().url()
+  if(url==='https://api.github.com/repos/marccasals4-collab/cantus/releases?per_page=30') {
+    updates++
+    assert.equal(r.request().headers().cookie,undefined)
+    assert.equal(r.request().headers().referer,undefined)
+    return r.fulfill({status:releaseStatus,headers:{'Access-Control-Allow-Origin':'*'},json:[
+      {draft:false,prerelease:false,tag_name:'android-v1.0.2',assets:[
+        {name:'Cantus-1.0.2.apk',state:'uploaded',browser_download_url:apk}
+      ]}
+    ]})
+  }
   assert.ok(url.startsWith(base),url)
   const file='dist/'+(new URL(url).pathname.slice(1)||'index.html')
   await r.fulfill({body:await readFile(file),contentType:mime[extname(file)]||'application/octet-stream'})
 })
-await ctx.exposeFunction('device', (plugin,op,{id,offset,header,data,path})=>{
+await ctx.exposeFunction('device', (plugin,op,{id,offset,header,data,path,version})=>{
   assert.equal(plugin,'CantusDevice')
+  if(op==='version')return {name:'1.0.0',code:10000}
+  if(op==='openUpdate'){downloaded=version;return}
   if(op==='reader')return
   if(op==='discard'){buffers.delete(id);return}
   if(op==='chunk')return {data:buffers.get(id).subarray(offset,offset+393216).toString('base64')}
@@ -47,7 +61,7 @@ await ctx.exposeFunction('device', (plugin,op,{id,offset,header,data,path})=>{
 })
 await ctx.addInitScript(()=>{
   window.androidBridge={}
-  const methods=['post','append','discard','chunk','reader'].map(name=>({name,rtype:'promise'}))
+  const methods=['post','append','discard','chunk','reader','version','openUpdate'].map(name=>({name,rtype:'promise'}))
   window.Capacitor={PluginHeaders:[{name:'CantusDevice',methods}],nativePromise:window.device}
 })
 const errors=[]
@@ -69,6 +83,20 @@ try {
   await p.locator('#password').fill('sample')
   await btn('Entra a Cantus').click()
   await p.locator('.heading').waitFor()
+  await p.locator('header .withUpdate').waitFor()
+  assert.equal(updates,1)
+  await p.locator('button[title="Configuració"]').click()
+  await p.getByText('v1.0.0').waitFor()
+  assert.equal(downloaded,undefined)
+  await btn('Baixa Cantus 1.0.2').click()
+  await p.waitForTimeout(100)
+  assert.equal(downloaded,'1.0.2')
+  releaseStatus=503
+  await btn('Comprova si hi ha actualitzacions').click()
+  await p.getByText(/No s’han pogut consultar les versions/).waitFor()
+  releaseStatus=200
+  await btn('Tanca').click()
+  console.log('Update badge, manual download, network errors OK')
   await btn('Opcions del cant').click()
   await p.locator('dialog[open]').waitFor()
   const back=()=>p.evaluate(()=>window.dispatchEvent(new Event('cantus-back',{cancelable:true})))
@@ -210,6 +238,9 @@ try {
   await p.getByText('Conflicte de prova').waitFor()
   assert.equal(writes,1)
   assert.equal(logins,1)
+  assert.equal(updates,2)
+  await p.locator('button[title="Configuració"]').click()
+  assert.equal(await btn('Baixa Cantus 1.0.2').isDisabled(),true)
   assert.deepEqual(errors,[])
   console.log('Pending edits survive restarts, reconnect once, reject conflict OK')
 } catch(e) {

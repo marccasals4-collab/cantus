@@ -3,7 +3,13 @@ name: Cantus · Proves Android
 on:
   push:
     branches: [android/faristol]
+    tags: ['android-v*']
     paths:
+      - 'scripts/*.sh'
+      - 'public/**'
+      - 'index.html'
+      - 'offline.mjs'
+      - 'tsconfig.json'
       - 'android/**'
       - 'src/**'
       - 'tests/**'
@@ -22,7 +28,11 @@ concurrency:
 jobs:
   faristol:
     runs-on: ubuntu-latest
-    timeout-minutes: 18
+    timeout-minutes: 22
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [35, 36]
     steps:
       - uses: actions/checkout@v6
         with:
@@ -37,6 +47,16 @@ jobs:
           java-version: 21
       - name: Compila la interfície i comprova les proves unitàries
         run: |
+          code=10000
+          if [[ $GITHUB_REF_TYPE == tag ]]; then
+            code=$(node --experimental-strip-types --input-type=module -e '
+              import {versionCode} from "./src/releases.ts"
+              const code = versionCode(process.env.GITHUB_REF_NAME.replace(/^android-v/,""))
+              if (!code) process.exit(1)
+              console.log(code)
+            ')
+          fi
+          echo "CANTUS_VERSION_CODE=$code" >> "$GITHUB_ENV"
           npm ci
           npm test
           npm run build
@@ -46,7 +66,7 @@ jobs:
           export ANDROID_AVD_HOME="$RUNNER_TEMP/avds"
           mkdir -p "$ANDROID_AVD_HOME"
           echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
-          image="system-images;android-36;google_apis;x86_64"
+          image="system-images;android-${{ matrix.api }};google_apis;x86_64"
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" "platform-tools" "emulator" "$image" >/dev/null
           "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --name cantus --path "$ANDROID_AVD_HOME/cantus.avd" --package "$image" --force <<< "no"
           cat >> "$ANDROID_AVD_HOME/cantus.avd/config.ini" <<'CONFIG'
@@ -57,13 +77,23 @@ jobs:
           CONFIG
           sudo chgrp "$(id -gn)" /dev/kvm
           sudo chmod g+rw /dev/kvm
-      - name: Prova el faristol a Android 16
+      - name: Compila els paquets de distribució i de proves
+        working-directory: android
+        run: ./gradlew -PcantusTestRelease :app:assembleRelease :app:assembleReleaseAndroidTest
+      - name: Conserva l’APK sense signar per a la signatura fora de GitHub
+        if: matrix.api == 36
+        uses: actions/upload-artifact@v4
+        with:
+          name: cantus-unsigned-${{ github.sha }}
+          path: android/app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+          retention-days: 7
+      - name: Prova la lectura i l’actualització a l’API ${{ matrix.api }}
         working-directory: android
         run: |
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
           "$ANDROID_HOME/emulator/emulator" -avd cantus -no-window -no-snapshot -no-boot-anim -no-audio -no-metrics -gpu swiftshader -accel on > "$RUNNER_TEMP/emulator.log" 2>&1 &
           trap 'adb emu kill || true' EXIT
-          ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest
           timeout 300 bash -c 'until adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do sleep 3; done' || {
             tail -40 "$RUNNER_TEMP/emulator.log"
             exit 1
@@ -77,12 +107,4 @@ jobs:
           adb shell wm dismiss-keyguard
           adb shell svc wifi disable
           adb shell cmd connectivity airplane-mode enable
-          adb install -t app/build/outputs/apk/debug/app-debug.apk
-          adb install -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-          adb shell input keyevent KEYCODE_WAKEUP
-          adb shell wm dismiss-keyguard
-          (while sleep 3; do adb shell dumpsys window | grep -m1 'mCurrentFocus=' || true; done) &
-          observer=$!
-          adb shell am instrument -w cat.cantus.faristol.debug.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/test.log"
-          kill "$observer" || true
-          grep -q '^OK (1 test)' "$RUNNER_TEMP/test.log"
+          ../scripts/test-android-update.sh

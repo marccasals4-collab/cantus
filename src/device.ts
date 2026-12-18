@@ -4,6 +4,8 @@ export const android = Capacitor.getPlatform() === 'android'
 type Transfer = { id: string }
 type Reply = { status: number; revision?: string; text?: string; length?: number }
 interface Native {
+  version(options: object): Promise<{name:string; code:number}>
+  openUpdate(options: {version:string}): Promise<void>
   reader(options: { active: boolean; pages: boolean }): Promise<void>
   append(options: Transfer & { data: string }): Promise<void>
   chunk(options: Transfer & { offset: number }): Promise<{data: string}>
@@ -14,6 +16,8 @@ interface Native {
 }
 
 const native = registerPlugin<Native>('CantusDevice')
+export const installedVersion = () => native.version({})
+export const openUpdate = (version:string) => native.openUpdate({version})
 export function reading(active: boolean, pages = false) {
   if (android) void native.reader({ active, pages }).catch(() => {})
 }

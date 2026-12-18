@@ -29,7 +29,7 @@ import java.util.zip.ZipOutputStream;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 
-/** Run on a clean, portrait debug emulator. Only the server replies are simulated. */
+/** Run on a clean, portrait test emulator. Only the server replies are simulated. */
 @RunWith(AndroidJUnit4.class)
 public class FaristolTest {
     private final Instrumentation runner = InstrumentationRegistry.getInstrumentation();
@@ -148,18 +148,32 @@ public class FaristolTest {
     }
 
     @Test public void readAndTurn() throws Exception {
-        assertEquals("cat.cantus.faristol.debug",runner.getTargetContext().getPackageName());
+        String phase = InstrumentationRegistry.getArguments().getString("phase", "debug");
+        boolean update = phase.equals("after");
+        assertEquals(phase.equals("debug") ? "cat.cantus.faristol.debug" : "cat.cantus.faristol",
+            runner.getTargetContext().getPackageName());
         byte[] zip = book();
         Intent launch = new Intent(runner.getTargetContext(),MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         activity = (MainActivity)runner.startActivitySync(launch);
         try {
+            if (update) {
+                // A new process with a newer version and no network or server stub.
+                waitFor("document.querySelector('button[title=\"Mode missa\"]')");
+                assertEquals("fixture",evaluate("localStorage['cantus:last']").replace("\"", ""));
+                js("document.querySelector('button[title=\"Mode missa\"]').click()");
+                waitFor("document.querySelector('.leafSlot:not(.waiting) canvas')?.clientWidth>200");
+                waitFor("Object.keys(localStorage).some(k=>k.startsWith('page:ink1/fixture/') && localStorage[k]==='1')");
+                waitFor("document.querySelector('.leafSlot:not(.waiting) .ink path[d]')");
+                checkScreen(true);
+                return;
+            }
             waitFor("document.querySelector('#password') && window.Capacitor?.nativePromise");
             assertTrue(js("""
                 (() => {
                   const cap=window.Capacitor, original=cap.nativePromise.bind(cap)
                   cap.nativePromise=async (plugin,op,o)=>{
                     if(plugin!=='CantusDevice' || op!=='post') return original(plugin,op,o)
-                    if(o.path==='/login') return {status:200,text:(Date.now()+3600000)+'.fixture'}
+                    if(o.path==='/login?remember=1') return {status:200,text:(Date.now()+3600000)+'.fixture'}
                     if(o.path==='/check') return {status:200,text:'fixture'}
                     if(o.path==='/read'){
                       await original(plugin,'append',{id:o.id,data:'%s'})
@@ -167,7 +181,7 @@ public class FaristolTest {
                     }
                     throw Error('unexpected request')
                   }
-                  document.querySelector('[name=remember]').checked=false
+                  document.querySelector('[name=remember]').checked=true
                   window.turnsSeen=0
                   window.addEventListener('cantus-next',()=>window.turnsSeen++)
                   document.querySelector('#password').blur()
@@ -193,6 +207,17 @@ public class FaristolTest {
             pedalPress(true);
             waitFor(atPage.formatted(1));
             assertTrue(js("window.turnsSeen===2"));
+            if (phase.equals("before")) {
+                tap(0.5f);
+                String annotate = "[...document.querySelectorAll('.standBar button')].find(b=>b.textContent.trim()==='Anota')";
+                waitFor(annotate);
+                js(annotate+".click()");
+                waitFor("document.querySelector('.leafSlot:not(.waiting) .ink')?.style.pointerEvents==='auto'");
+                tap(0.5f);
+                waitFor("document.querySelector('.leafSlot:not(.waiting) .ink path[d]')");
+                js("[...document.querySelectorAll('.standBar button')].find(b=>b.textContent.trim()==='Fet').click()");
+                waitFor("!document.querySelector('.standBar')");
+            }
             runner.runOnMainSync(() -> activity.getOnBackPressedDispatcher().onBackPressed());
             waitFor("document.querySelector('.standTop button')");
             runner.runOnMainSync(() -> activity.getOnBackPressedDispatcher().onBackPressed());

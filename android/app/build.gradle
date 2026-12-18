@@ -1,7 +1,11 @@
 apply plugin: 'com.android.application'
 def cantusCode = (System.getenv("CANTUS_VERSION_CODE") ?: "10000").toInteger()
 
+if (cantusCode < 10000 || cantusCode > 99999999) throw new GradleException("CANTUS_VERSION_CODE fora de rang")
+
 android {
+    buildFeatures { buildConfig = true }
+    if (project.hasProperty("cantusTestRelease")) testBuildType "release"
     namespace = "cat.cantus.faristol"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
@@ -9,7 +13,7 @@ android {
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode cantusCode
-        versionName "1.0." + (cantusCode - 10000)
+        versionName "${cantusCode.intdiv(10000)}.${cantusCode.intdiv(100) % 100}.${cantusCode % 100}"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
