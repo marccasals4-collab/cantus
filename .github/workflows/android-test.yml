@@ -1,0 +1,71 @@
+name: Cantus · Proves Android
+
+on:
+  push:
+    branches: [android/faristol]
+    paths:
+      - 'android/**'
+      - 'src/**'
+      - 'tests/**'
+      - 'package*.json'
+      - 'capacitor.config.json'
+      - '.github/workflows/android-test.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cantus-android-test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  faristol:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Compila la interfície i comprova les proves unitàries
+        run: |
+          npm ci
+          npm test
+          npm run build
+          npx cap sync android
+      - name: Prepara la tauleta de prova
+        run: |
+          image="system-images;android-36;google_apis;x86_64"
+          sdkmanager "platforms;android-36" "build-tools;36.0.0" "platform-tools" "emulator" "$image" >/dev/null
+          avdmanager create avd --name cantus --package "$image" --force <<< "no"
+          cat >> "$HOME/.android/avd/cantus.avd/config.ini" <<'CONFIG'
+          hw.lcd.width=1000
+          hw.lcd.height=1600
+          hw.lcd.density=160
+          hw.keyboard=yes
+          CONFIG
+          sudo chgrp "$(id -gn)" /dev/kvm
+          sudo chmod g+rw /dev/kvm
+      - name: Prova el faristol a Android 16
+        working-directory: android
+        run: |
+          "$ANDROID_HOME/emulator/emulator" -avd cantus -no-window -no-snapshot -no-boot-anim -no-audio -no-metrics -gpu swiftshader -accel on > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          trap 'adb emu kill || true' EXIT
+          ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest
+          timeout 300 bash -c 'until adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do sleep 3; done' || {
+            tail -40 "$RUNNER_TEMP/emulator.log"
+            exit 1
+          }
+          adb shell input keyevent KEYCODE_WAKEUP
+          adb shell wm dismiss-keyguard
+          adb shell svc wifi disable
+          adb shell svc data disable
+          ./gradlew :app:connectedDebugAndroidTest
