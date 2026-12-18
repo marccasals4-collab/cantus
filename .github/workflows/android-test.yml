@@ -68,6 +68,9 @@ jobs:
             tail -40 "$RUNNER_TEMP/emulator.log"
             exit 1
           }
+          # A new emulator can show a system tutorial above the full-screen reader.
+          adb shell settings put secure immersive_mode_confirmations confirmed
+          adb shell settings put secure show_ime_with_hard_keyboard 0
           adb shell settings put system screen_off_timeout 1800000
           adb shell svc power stayon true
           adb shell input keyevent KEYCODE_WAKEUP
@@ -78,5 +81,8 @@ jobs:
           adb install -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
           adb shell input keyevent KEYCODE_WAKEUP
           adb shell wm dismiss-keyguard
+          (while sleep 3; do adb shell dumpsys window | grep -m1 'mCurrentFocus=' || true; done) &
+          observer=$!
           adb shell am instrument -w cat.cantus.faristol.debug.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/test.log"
+          kill "$observer" || true
           grep -q '^OK (1 test)' "$RUNNER_TEMP/test.log"
