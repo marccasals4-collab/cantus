@@ -1,7 +1,7 @@
 import { android, saveDocument } from './device'
 import { useEffect, useRef, useState } from 'react'
 import { transpose, readScore, keyLabel, type Piece, type Song } from './music'
-import worker from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
+import worker from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'
 
 type Marker = { x: number; y: number; h: number; t: number }
 export async function engrave(el: HTMLElement, xml: string, piece: Piece, zoom: number, example = false) {
@@ -65,7 +65,7 @@ export async function engrave(el: HTMLElement, xml: string, piece: Piece, zoom: 
 }
 
 async function renderPdf(el: HTMLElement, pdf: Blob, cancelled: () => boolean, printing = false) {
-  const pdfjs = await import('pdfjs-dist')
+  const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs')
   pdfjs.GlobalWorkerOptions.workerSrc = worker
   const doc = await pdfjs.getDocument({ data: await pdf.arrayBuffer(), isEvalSupported: false }).promise
   try {

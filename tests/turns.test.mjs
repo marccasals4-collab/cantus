@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { pedal, targetPage, tapZone } from '../src/turns.ts'
 
 test('Toc lateral i centre reservat als controls', () => {
-  assert.deepEqual([.08,.29,.4,.5,.75,.99].map(tapZone),[-1,-1,0,0,1,1])
+  assert.deepEqual([.08,.29,.4,.5,.56,.6,.61,.75,.99].map(tapZone),[-1,-1,0,0,0,0,1,1,1])
 })
 test('Girs en vertical i en horitzontal, inclòs un últim full sol', () => {
   assert.equal(targetPage(0,1,false,1),null)

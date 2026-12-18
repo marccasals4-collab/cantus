@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { ChevronLeft, ChevronRight, Headphones, LockKeyhole, LockKeyholeOpen, PenLine, Undo2, X, Check, BookOpen, File } from 'lucide-react'
-import worker from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
+import { ChevronLeft, ChevronRight, Headphones, LockKeyhole, LockKeyholeOpen, PenLine, Undo2, X, Check, BookOpen, File, ArrowUpToLine, ArrowDownToLine } from 'lucide-react'
+import worker from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import type { Song } from './music'
 import { seal, unseal } from './vault'
@@ -26,7 +26,7 @@ type Props = {
 // Retain at most the current and next score. Warming the next item avoids
 // engraving a whole MusicXML file on the beat when the organist turns a page.
 async function openSheet(song: Song, chords: boolean): Promise<Sheet> {
-  const pdfjs = await import('pdfjs-dist')
+  const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs')
   pdfjs.GlobalWorkerOptions.workerSrc = worker
   const source = song.xml ? new TextEncoder().encode(song.xml) : await song.pdf!.arrayBuffer()
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', source))
@@ -44,14 +44,15 @@ function saveInk(id: string, lines: Stroke[]) {
   return saving
 }
 
-function Leaf({sheet, num, color, visible, failure, undo, selected, pick}: {
-  sheet: Sheet; num: number; color:string; visible:boolean; failure:(text:string)=>void
+function Leaf({sheet, num, color, penOnly, visible, failure, undo, selected, pick}: {
+  sheet: Sheet; num: number; color:string; penOnly:boolean; visible:boolean; failure:(text:string)=>void
   undo:number; selected:boolean; pick:()=>void
 }) {
   const id = sheet.key + '/' + num
   const host = useRef<HTMLDivElement>(null)
   const [ink, display] = useState<Stroke[]>([])
   const [loaded, ready] = useState(false)
+  const [unreadable, markUnreadable] = useState(false)
   const [ratio, aspect] = useState(0.707)
   const draft = useRef<SVGPathElement>(null)
   const active = useRef<{id:number;path:string} | null>(null)
@@ -74,8 +75,11 @@ function Leaf({sheet, num, color, visible, failure, undo, selected, pick}: {
       canvas.height = Math.ceil(viewport.height) - 2*dy
       aspect(canvas.width / canvas.height)
       const task = page.render({canvas,viewport,transform:[1,0,0,1,-dx,-dy]})
-      cancel = () => task.cancel()
-      await task.promise
+      cancel = () => {
+        task.cancel()
+        canvas.width = canvas.height = 0
+      }
+      try { await task.promise } finally { page.cleanup() }
       if (disposed) return
       parent.replaceChildren(canvas)
       await inkQueue
@@ -83,9 +87,13 @@ function Leaf({sheet, num, color, visible, failure, undo, selected, pick}: {
       const lines = saved ? JSON.parse(await saved.text()) : []
       if (!disposed) { display(lines); ready(true) }
     }
-    void paint().catch(()=>{if(!disposed)failure('No s’ha pogut obrir la pàgina. Torna al lector d’assaig.')})
+    void paint().catch(()=>{if(!disposed)markUnreadable(true)})
     return () => { disposed = true; cancel?.(); parent.replaceChildren() }
   },[id,sheet])
+  // A faulty page being preloaded must not cover the page being played.
+  useEffect(()=>{
+    if (visible && unreadable) failure('No s’ha pogut obrir la pàgina. Torna al lector d’assaig.')
+  },[visible,unreadable])
   function commit(lines: Stroke[]) {
     display(lines)
     void saveInk(id,lines).catch(()=>failure('No s’ha pogut desar l’anotació. Comprova l’espai disponible.'))
@@ -94,6 +102,15 @@ function Leaf({sheet, num, color, visible, failure, undo, selected, pick}: {
     if(undoId.current !== undo && selected && loaded && ink.length) commit(ink.slice(0,-1))
     undoId.current=undo
   },[undo])
+  function cancelStroke() {
+    active.current=null
+    draft.current?.removeAttribute('d')
+  }
+  useEffect(()=>{
+    window.addEventListener('resize',cancelStroke)
+    return ()=>window.removeEventListener('resize',cancelStroke)
+  },[])
+  useEffect(cancelStroke,[color,visible,penOnly])
   function point(e: React.PointerEvent<SVGSVGElement>) {
     const box=e.currentTarget.getBoundingClientRect()
     return Math.round((e.clientX-box.left)*1000/box.width)+' '+Math.round((e.clientY-box.top)*1000/box.height)
@@ -105,7 +122,8 @@ function Leaf({sheet, num, color, visible, failure, undo, selected, pick}: {
       <svg className="ink" viewBox="0 0 1000 1000" preserveAspectRatio="none"
         style={{pointerEvents:color && loaded ? 'auto':'none'}}
         onPointerDown={e=>{
-          if (!color || active.current || e.width>35 || !e.isPrimary) return
+          if (!color || active.current || !e.isPrimary || e.button!==0) return
+          if ((penOnly && e.pointerType!=='pen') || Math.max(e.width,e.height)>35) return
           pick()
           e.currentTarget.setPointerCapture(e.pointerId)
           const line='M'+point(e)+'l0.2 0'
@@ -122,12 +140,10 @@ function Leaf({sheet, num, color, visible, failure, undo, selected, pick}: {
           const stroke=active.current
           if(stroke?.id!==e.pointerId)return
           commit([...ink,{color,path:stroke.path}])
-          active.current=null
-          draft.current?.removeAttribute('d')
+          cancelStroke()
         }}
-        onLostPointerCapture={e=>{
-          if(active.current?.id===e.pointerId){active.current=null; draft.current?.removeAttribute('d')}
-        }}>
+        onPointerCancel={e=>{if(active.current?.id===e.pointerId)cancelStroke()}}
+        onLostPointerCapture={e=>{if(active.current?.id===e.pointerId)cancelStroke()}}>
         {ink.map((s,i)=><path key={i} stroke={s.color} d={s.path}/>)}
         <path ref={draft} stroke={color || 'none'} />
       </svg>
@@ -147,6 +163,8 @@ export function Stand({song,following,chords,moment,note,slotId,previous,start,m
   const [controls,menu]=useState(false)
   const [locked,lock]=useState(false)
   const [color,pen]=useState('')
+  const [penOnly,restrictPen]=useState(false)
+  const [toolsAbove,dockAbove]=useState(false)
   const [chosen,select]=useState(0)
   const [undo,revert]=useState(0)
   const [message,tell]=useState('')
@@ -161,7 +179,7 @@ export function Stand({song,following,chords,moment,note,slotId,previous,start,m
     cache.delete(key)
   }
   useEffect(()=>{
-    const resize=()=>rotate(innerWidth>innerHeight)
+    const resize=()=>{touch.current=null;rotate(innerWidth>innerHeight)}
     window.addEventListener('resize',resize)
     if (!localStorage.getItem('cantus:guided')) {
       tell('Toca la dreta per avançar, l’esquerra per tornar i el centre per veure els controls.')
@@ -177,7 +195,7 @@ export function Stand({song,following,chords,moment,note,slotId,previous,start,m
   useEffect(()=>{
     let stopped=false
     let timer:number
-    show(undefined);fail('');pen('');menu(false)
+    touch.current=null;show(undefined);fail('');pen('');menu(false)
     for (const key of cache.keys()) if (key!==song && key!==following) evict(key)
     const get=(s:Song)=>{
       if (!cache.has(s)) cache.set(s,openSheet(s,chords))
@@ -204,12 +222,14 @@ export function Stand({song,following,chords,moment,note,slotId,previous,start,m
   },[sheet,page])
   function turn(direction:Direction) {
     if (color) return
+    touch.current=null
     const next=targetPage(page,count,spread,direction)
-    if (next!==null) {go(next);select(next);menu(false);tell('');return}
+    if (next!==null) {fail('');go(next);select(next);menu(false);tell('');return}
     if (direction===1 ? !!following : previous) move(direction)
     else tell(direction===1?'Final del cant':'Primer full')
   }
   function toggle() {
+    touch.current=null
     tell('')
     if (color) {pen('');menu(true)}
     else menu(!controls)
@@ -233,11 +253,16 @@ export function Stand({song,following,chords,moment,note,slotId,previous,start,m
   return <main className="stand" aria-label="Faristol">
     <div className="sheets"
       onPointerDown={e=>{
-        if(color || !sheet || !e.isPrimary || e.button!==0){touch.current=null;return}
+        if(color || !sheet || touch.current || !e.isPrimary || e.button!==0 || Math.max(e.width,e.height)>35){touch.current=null;return}
         e.currentTarget.setPointerCapture(e.pointerId)
         touch.current={x:e.clientX,y:e.clientY,id:e.pointerId,at:Date.now()}
       }}
+      onPointerMove={e=>{
+        const t=touch.current
+        if (t && (e.pointerId!==t.id || Math.hypot(e.clientX-t.x,e.clientY-t.y)>17)) touch.current=null
+      }}
       onPointerCancel={()=>touch.current=null}
+      onLostPointerCapture={()=>touch.current=null}
       onPointerUp={e=>{
         const t=touch.current
         touch.current=null
@@ -248,7 +273,7 @@ export function Stand({song,following,chords,moment,note,slotId,previous,start,m
         else tell('Toc bloquejat · Toca el centre per desbloquejar')
       }}>
       {sheet && slots.map(n=><Leaf key={sheet.key+':'+n} sheet={sheet} num={n} visible={n>=first&&n<=last}
-        color={color} selected={chosen===n} pick={()=>select(n)} failure={fail} undo={undo}/>)}
+        color={color} penOnly={penOnly} selected={chosen===n} pick={()=>{select(n);go(n)}} failure={fail} undo={undo}/>)}
       {!sheet && !error && <span className="sheetLoading">Preparant la partitura…</span>}
     </div>
     {message && !controls && <div role="status" className="standToast">{message}</div>}
@@ -257,11 +282,15 @@ export function Stand({song,following,chords,moment,note,slotId,previous,start,m
         <h3>{song.title}</h3>{note && <p>{note}</p>}{error && <p role="alert">{error}</p>}</div>
       <button onClick={close} disabled={locked && !error}><X/> Surt</button>
     </div>}
-    {(controls || error || color) && <div className="standBar">
+    {(controls || error || color) && <div className={'standBar'+(color && toolsAbove?' above':'')}>
       {color ? <>
         {['#1456b3','#ae2833','#167048','#222222'].map((c,i)=><button key={c}
           aria-label={['Blau','Vermell','Verd','Negre'][i]} aria-pressed={color===c} onClick={()=>pen(c)}>
           <span style={{background:c}}/></button>)}
+        <button aria-pressed={penOnly} onClick={()=>restrictPen(!penOnly)}><PenLine/> Només llapis</button>
+        <button aria-label={toolsAbove?'Mou les eines a baix':'Mou les eines a dalt'} onClick={()=>dockAbove(!toolsAbove)}>
+          {toolsAbove?<ArrowDownToLine/>:<ArrowUpToLine/>}
+        </button>
         <button aria-label="Desfés el darrer traç" onClick={()=>revert(undo+1)}><Undo2/></button>
         <button onClick={()=>{pen('');menu(false)}}><Check/> Fet</button>
       </> : <>
@@ -269,7 +298,7 @@ export function Stand({song,following,chords,moment,note,slotId,previous,start,m
         {!locked && <>
           <button onClick={rehearse}><Headphones/> Assaig</button>
           {landscape && count>1 && <button aria-label="Canvia entre un full i dos" onClick={()=>pair(!dual)}>{dual?<File/>:<BookOpen/>}</button>}
-          {sheet && <button onClick={()=>{select(first);pen('#1456b3')}}><PenLine/> Anota</button>}
+          {sheet && <button onClick={()=>{select(page);pen('#1456b3')}}><PenLine/> Anota</button>}
         </>}
         {sheet && <button aria-pressed={locked} onClick={()=>{lock(!locked);menu(false);tell(locked?'Toc activat':'Toc bloquejat · El pedal continua actiu')}}>
           {locked?<LockKeyholeOpen/>:<LockKeyhole/>}{locked?'Desbloqueja':'Bloqueja'}</button>}
