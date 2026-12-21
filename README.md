@@ -67,11 +67,17 @@ React i TypeScript per a la interfície, OpenSheetMusicDisplay per a la notació
 
 ## Cantus per a Android
 
-Instal·la l’APK signat de Cantus a la tauleta. L’aplicació i el navegador tenen emmagatzematges independents. Connecta’t a internet la primera vegada i entra amb la contrasenya habitual del cançoner. Deixa marcada l’opció **Recorda’m durant 30 dies** només en un dispositiu personal. Espera que s’obri el repertori i prova de tornar-hi en mode avió abans de la missa. Quan caduqui la sessió caldrà tornar a entrar amb connexió.
+Instal·la la versió 1.1.0 sobre l’anterior i conserva les dades de l’aplicació. Si ja hi havia una sessió de 30 dies, continua sent vàlida fins que caduqui. Per activar la sessió permanent abans, espera que s’hagin sincronitzat els canvis, tanca la sessió i torna a entrar amb connexió i amb **Mantén la sessió oberta**. Reserva aquesta opció per a dispositius personals.
 
-El cançoner i les misses se sincronitzen amb el mateix servidor que utilitza la web. Les anotacions i la pàgina de lectura són locals. Per conservar-les, **actualitza Cantus sobre la versió instal·lada** i evita esborrar les dades de l’aplicació. El ZIP del repertori compartit no inclou les anotacions.
+El mòbil desa l’autorització xifrada al dispositiu i renova l’accés al servidor amb connexió. L’inici amb còpia local funciona sense cobertura. En tancar la sessió s’elimina l’autorització local i s’intenta revocar al servidor. En cas de canvi de contrasenya, el servidor rebutja l’autorització anterior quan es recupera la connexió. Les dades locals continuen accessibles en un dispositiu recordat sense xarxa.
 
-A **Configuració → Cantus per a Android** pots veure la versió i comprovar si hi ha actualitzacions. Cantus consulta les publicacions de GitHub quan hi ha connexió, fora del mode missa. Cada consulta automàtica correcta es conserva durant 24 hores. La consulta és pública i no envia la contrasenya, la sessió ni el repertori. Si hi ha una versió nova, apareix un punt a Configuració. Quan els canvis estiguin sincronitzats, prem **Baixa Cantus**, obre l’APK i confirma **Actualitza** a Android. Si reps una actualització per un canal privat, obre directament l’APK nou.
+El cançoner i les misses se sincronitzen en obrir l’aplicació, recuperar connexió o tornar al primer pla i cada 15 segons durant l’ús. Mentre l’aplicació és en mode missa la partitura es manté estable. Si dos dispositius editen la mateixa versió alhora, desa una còpia dels canvis abans d’actualitzar. El servidor evita sobreescriure’ls.
+
+Mantén premut un cant per obrir les accions ràpides. Al faristol, toca els laterals o llisca per passar full. Amplia amb dos dits i mou la partitura amb un. Toca el centre per restablir l’ampliació o desactivar el retall de marges, especialment si hi ha anotacions arran de la vora. L’original imprès es conserva.
+
+A **Configuració → Còpia personal** pots desar un fitxer .cantus xifrat amb una clau pròpia. Inclou el repertori, les misses, les anotacions, les pàgines i les opcions del faristol. Guarda la clau i el fitxer separadament. La recuperació personal conserva el repertori compartit i permet extreure’n una còpia en ZIP per separat. Les còpies automàtiques d’anotacions i preferències són locals i es perden si esborres les dades o desinstal·les l’aplicació.
+
+Les versions noves es comproven automàticament a GitHub Releases amb una memòria cau de 24 hores per consulta correcta. Des de **Configuració → Actualitza Cantus** autoritza la instal·lació des de Cantus quan Android ho demani. L’aplicació descarrega l’APK a la memòria cau privada, verifica el nom del paquet, la versió i el signant i obre l’instal·lador del sistema. Les versions anteriors a la 1.1 s’actualitzen obrint l’APK.
 
 ### Compilació i proves del faristol
 

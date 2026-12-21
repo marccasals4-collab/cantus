@@ -18,8 +18,10 @@ export function useUpdates(paused:boolean) {
   const [current, setCurrent] = useState<Installed>()
   const [available, setAvailable] = useState('')
   const [checking, setChecking] = useState(false)
+  const [downloading, setDownloading] = useState(false)
   const [message, setMessage] = useState('')
   const busy = useRef(false)
+  const retryAfter=useRef(0)
   useEffect(() => {
     if (!android) return
     installedVersion().then(info => {
@@ -30,7 +32,7 @@ export function useUpdates(paused:boolean) {
 
   const check = useCallback(async (manual:boolean) => {
     if (!current || busy.current) return
-    if (!manual && (document.hidden || !navigator.onLine || Date.now() - (cached(current.code)?.time || 0) < day)) return
+    if (!manual && (document.hidden || !navigator.onLine || Date.now()<retryAfter.current || Date.now() - (cached(current.code)?.time || 0) < day)) return
     const abort = new AbortController()
     const timeout = setTimeout(() => abort.abort(), 10000)
     busy.current = true
@@ -46,6 +48,7 @@ export function useUpdates(paused:boolean) {
       try { localStorage.setItem(cacheKey,JSON.stringify({code:current.code,time:Date.now(),version})) } catch {}
       if (manual && !version) setMessage('Ja tens la versió més recent disponible.')
     } catch {
+      retryAfter.current=Date.now()+15*60000
       if (manual) setMessage('No s’han pogut consultar les versions. Comprova la connexió i torna-ho a provar.')
     } finally {
       clearTimeout(timeout)
@@ -64,7 +67,7 @@ export function useUpdates(paused:boolean) {
     schedule()
     window.addEventListener('online',schedule)
     document.addEventListener('visibilitychange',schedule)
-    const interval = setInterval(schedule,day)
+    const interval = setInterval(schedule,15*60000)
     return () => {
       clearTimeout(timer)
       clearInterval(interval)
@@ -73,24 +76,28 @@ export function useUpdates(paused:boolean) {
     }
   }, [current,paused,check])
 
-  return {current,available,checking,message,check,download:async () => {
+  return {current,available,checking,message,check,downloading,download:async () => {
+    if (!available || busy.current || downloading) return
+    setDownloading(true)
+    setMessage('')
     try { await openUpdate(available) }
-    catch { setMessage('No s’ha pogut obrir el navegador per baixar l’APK.') }
+    catch (e) {setMessage(e instanceof Error ? e.message : 'No s’ha pogut instal·lar l’actualització.')}
+    finally {setDownloading(false)}
   }}
 }
 
 export function Updates({state,blocked}:{state:ReturnType<typeof useUpdates>; blocked:boolean}) {
-  const {current,available,checking,message,check,download} = state
+  const {current,available,checking,message,check,downloading,download} = state
   return <section className="appUpdates" aria-label="Actualitzacions de Cantus">
     <h3>Cantus per a Android {current && <small>v{current.name}</small>}</h3>
     {available && <>
       <p>{blocked ? 'Espera que se sincronitzin els canvis abans d’actualitzar.' :
-        'Obre l’APK i tria «Actualitza». Conserva l’aplicació instal·lada per mantenir les anotacions i la sessió.'}</p>
-      <button className="btn primary" disabled={blocked || checking} onClick={download}>
-        <Download/> Baixa Cantus {available}
+        'Cantus baixarà i verificarà l’actualització. Si Android et demana permís per instal·lar des de Cantus, autoritza’l i confirma l’actualització.'}</p>
+      <button className="btn primary" disabled={blocked || checking || downloading} onClick={download}>
+        <Download/> {downloading ? 'Preparant l’actualització…' : 'Actualitza Cantus '+available}
       </button>
     </>}
-    <button className="btn pale" disabled={!current || checking} onClick={()=>check(true)}>
+    <button className="btn pale" disabled={!current || checking || downloading} onClick={()=>check(true)}>
       <RefreshCw/> {checking ? 'Comprovant la versió…' : 'Comprova si hi ha actualitzacions'}
     </button>
     {message && <p role="status">{message}</p>}

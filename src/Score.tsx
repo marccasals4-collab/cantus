@@ -1,3 +1,4 @@
+import { margins } from './margins'
 import { android, saveDocument } from './device'
 import { useEffect, useRef, useState } from 'react'
 import { transpose, readScore, keyLabel, type Piece, type Song } from './music'
@@ -82,6 +83,16 @@ async function renderPdf(el: HTMLElement, pdf: Blob, cancelled: () => boolean, p
       el.append(canvas)
       await page.render({ canvas, viewport }).promise
       page.cleanup()
+      if (android && !printing && localStorage.getItem('cantus:crop')!=='0' && !cancelled()){
+        const {x,y,w,h}=margins(canvas)
+        if(w<1||h<1){
+          const frame=document.createElement('div')
+          frame.style.cssText='position:relative;overflow:hidden;width:100%;aspect-ratio:'+canvas.width*w/(canvas.height*h)
+          canvas.replaceWith(frame)
+          frame.appendChild(canvas)
+          canvas.style.cssText='position:absolute;width:'+100/w+'%;height:'+100/h+'%;left:'+(-100*x/w)+'%;top:'+(-100*y/h)+'%'
+        }
+      }
     }
   } finally {
     await doc.destroy()

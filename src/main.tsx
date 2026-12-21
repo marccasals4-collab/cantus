@@ -1,3 +1,5 @@
+import {PersonalPanel} from './PersonalPanel'
+import {automatic} from './personal'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
@@ -28,7 +30,7 @@ import { type Library, type Song, moments, seasons, transpose } from './music'
 import { backup, download, previousLibrary, parseFile, restore } from './store'
 import { readCollection } from './catalog'
 import { Stand } from './Stand'
-import { android, nativeShell, navigation, reading } from './device'
+import { android, nativeShell, navigation, reading, songMenu } from './device'
 import { useUpdates, Updates } from './Updates'
 import { Entry } from './Entry'
 import { Failure, forget, resume, savedToken, sessionKey, type Session } from './repository'
@@ -99,15 +101,18 @@ function App({ session, leave }: { session: Session; leave: () => void }) {
   const [perform, focus] = useState(false),
     [slot, index] = useState(-1),
     [sound, setSound] = useState<Sound>('Orgue litúrgic')
+  const [showingMenu,setMenu]=useState(false)
+  const [dismissed,dismiss]=useState('')
+  const [backupIssue,backupError]=useState(false)
   const [notice, notify] = useState(''),
     [busy, wait] = useState('')
   const [install, prompt] = useState<any>(null)
-  const { data, set, problem, saving, online, conflict, refreshing, refresh, flush, logout } = useShared(
+  const { data, set, problem, lastSync, saving, online, conflict, refreshing, refresh, flush, logout } = useShared(
     session,
-    !!modal || !!busy || perform,
-    leave,
+    !!modal || !!busy || perform || showingMenu,
+    leave, perform,
   )
-  const updates = useUpdates(perform || !!busy || !!modal || !online)
+  const updates = useUpdates(perform || showingMenu || !!busy || !!modal || !online)
   const [legacy, old] = useState<Library>()
   const [versions, historyList] = useState<string[]>([])
   const restoreInput = useRef<HTMLInputElement>(null)
@@ -170,6 +175,23 @@ function App({ session, leave }: { session: Session; leave: () => void }) {
       if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
     } else if (innerWidth <= 800) toggle(false)
   }
+  const suppressClick=useRef(0)
+  async function actions(s:Song) {
+    if (showingMenu) return
+    suppressClick.current=Date.now()+700
+    setMenu(true)
+    try {
+      const {index}=await songMenu(s.title,!!s.pdf||!!s.xml,!!s.favorite)
+      if (index===0) {
+        set({...data,selected:s.id})
+        setChords(true); startFrom('resume'); displayStand(true); focus(true)
+      } else if(index===1) select(s)
+      else if(index===2) {set({...data,selected:s.id}); open(masses.length?'add':'new')}
+      else if(index===3) change({...s,favorite:!s.favorite})
+      else if(index===4) showEdit(s)
+    } catch {notify('No s’han pogut obrir les opcions.')}
+    finally {setMenu(false)}
+  }
   function switchTab(n:number) {
     if (n === 0 && tab === 0 && listOnly) songList.current?.scrollTo({top:0,behavior:'smooth'})
     if (n === 0) showDetail(false)
@@ -210,6 +232,7 @@ function App({ session, leave }: { session: Session; leave: () => void }) {
     open('edit')
   }
   useEffect(() => {
+    if (android) return
     previousLibrary()
       .then(old)
       .catch(() => {})
@@ -270,6 +293,14 @@ function App({ session, leave }: { session: Session; leave: () => void }) {
     window.addEventListener('cantus-back',back)
     return ()=>window.removeEventListener('cantus-back',back)
   },[perform,stand,detail,narrow,tab,search,filterActive,fav])
+  useEffect(()=>{
+    if(!android || perform)return
+    const save=()=>void automatic().then(()=>backupError(false)).catch(()=>backupError(true))
+    const timer=setTimeout(save,1500)
+    const hide=()=>{if(document.hidden)save()}
+    document.addEventListener('visibilitychange',hide)
+    return ()=>{clearTimeout(timer);document.removeEventListener('visibilitychange',hide)}
+  },[perform])
   function performAt(n: number, chords = true, resumePage = false) {
     setChords(chords)
     startFrom(n < 0 || resumePage ? 'resume' : 'first')
@@ -422,7 +453,8 @@ function App({ session, leave }: { session: Session; leave: () => void }) {
               title={s.title}
               aria-pressed={song?.id === s.id}
               className="row grow item"
-              onClick={() => select(s)}
+              onContextMenu={nativeShell ? (event)=>{event.preventDefault();void actions(s)} : undefined}
+              onClick={() => {if(Date.now()>suppressClick.current) select(s)}}
             >
               <Cover i={s.art} />
               <div className="truncate">
@@ -500,7 +532,13 @@ function App({ session, leave }: { session: Session; leave: () => void }) {
           </div>
         </header>
       )}
-      {problem && !stand && (
+      {nativeShell && updates.available && updates.available!==dismissed && !perform && !modal && !busy && !problem && (
+        <div className="updateNotice">
+          <button onClick={()=>open('settings')}><Download/> Cantus {updates.available} disponible</button>
+          <Icon title="Més tard" onClick={()=>dismiss(updates.available)}><X/></Icon>
+        </div>
+      )}
+      {problem && !perform && (
         <div className="warning syncWarning" role="alert">
           {problem}
           {!conflict && <button onClick={flush}>Torna a desar</button>}
@@ -940,6 +978,11 @@ function App({ session, leave }: { session: Session; leave: () => void }) {
       {modal === 'settings' && (
         <Modal title="Configuració" onClose={close}>
           {android && <Updates state={updates} blocked={saving || refreshing || conflict || !!problem || !online}/>}
+          {android && <div className="syncCard" role="status">
+            <strong>{conflict ? 'Cal revisar els canvis' : problem ? 'Canvis pendents' : saving ? 'Desant…' : online ? 'Repertori sincronitzat' : 'Repertori local'}</strong>
+            <span>{songs.length} cants al dispositiu{lastSync ? ' · Última comprovació ' + new Date(lastSync).toLocaleTimeString('ca-ES') : ''}</span>
+            <span>{session.permanent ? 'Sessió permanent en aquest dispositiu' : 'Sessió temporal fins al '+new Date(session.expiry).toLocaleString('ca-ES')}</span>
+          </div>}
           <h3>Repertori compartit</h3>
           <p>
             Hi ha {songs.length} partitures i {masses.length} misses. Tothom amb la contrasenya pot afegir,
@@ -958,7 +1001,9 @@ function App({ session, leave }: { session: Session; leave: () => void }) {
           <button className="btn pale" onClick={logout}>
             <LogOut /> Tanca la sessió
           </button>
-          <h3>Còpies de seguretat</h3>
+          {android && backupIssue && <p role="alert">No s’ha pogut fer la còpia personal automàtica. Comprova l’espai del dispositiu.</p>}
+          {android && <PersonalPanel data={data}/>}
+          <h3>{android?'Còpies del repertori compartit':'Còpies de seguretat'}</h3>
           <button className="btn primary" onClick={() => run('Creant la còpia…', () => backup(data))}>
             <Download />
             Desa una còpia ZIP
@@ -1014,7 +1059,7 @@ function App({ session, leave }: { session: Session; leave: () => void }) {
             </button>
           )}
           <h3>Accés</h3>
-          {android ? <p>Amb «Recorda’m durant 30 dies» pots tornar a obrir el repertori sense cobertura fins que caduqui la sessió. Les anotacions es queden en aquest dispositiu. Els canvis del repertori se sincronitzen en recuperar la connexió. Per sortir del faristol, toca el centre i després «Surt».</p> : <p>
+          {android ? <p>{session.permanent ? 'Pots obrir el cançoner sense cobertura. En tancar la sessió hauràs de tornar a identificar-te.' : 'Per activar la sessió permanent, torna a entrar amb «Mantén la sessió oberta» activat.'} Els canvis pendents se sincronitzen en recuperar la connexió. La sincronització s’atura durant el mode missa.</p> : <p>
             Cal connexió per entrar i desar canvis. Pots continuar llegint les partitures ja obertes si perds
             la connexió. Cada sessió dura un màxim de 10 hores.
           </p>}

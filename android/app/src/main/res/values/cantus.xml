@@ -23,8 +23,8 @@
     <string name="nav_chords">Progressions</string>
     <string name="login_subtitle">Cançoner litúrgic</string>
     <string name="login_password">Contrasenya</string>
-    <string name="login_remember">Recorda’m durant 30 dies</string>
-    <string name="login_offline">Podràs obrir el cançoner sense connexió.</string>
+    <string name="login_remember">Mantén la sessió oberta</string>
+    <string name="login_offline">Podràs entrar sense connexió. Activa-ho només en un dispositiu personal.</string>
     <string name="login_temporary">Caldrà connexió per tornar a entrar.</string>
     <string name="login_submit">Entra a Cantus</string>
     <string name="login_progress">Obrint el cançoner…</string>

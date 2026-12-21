@@ -38,7 +38,15 @@ async function request(path: string, parts: BlobPart[]) {
 export const sessionKey = 'cantus:shared:session'
 
 export async function forget() {
-  if (android) return seal('session', null)
+  if (android) {
+    const saved=await savedToken().catch(()=>null)
+    await seal('session',null)
+    if (saved?.startsWith('{')) {
+      const device=parseAuth(saved).device
+      if (device) void request('/forget',[device]).catch(()=>{})
+    }
+    return
+  }
   try {
     localStorage.removeItem(sessionKey)
   } catch { /* Storage is disabled. */ }
@@ -82,32 +90,59 @@ export function checkpoint(data: Library, revision: string, dirty: boolean) {
   queue = save.catch(() => {})
   return save
 }
+function parseAuth(raw:string) {
+  if (!android || !raw.startsWith('{')) return {token:raw,device:''}
+  const {token,device}=JSON.parse(raw)
+  if(typeof token!=='string'||typeof device!=='string'||!/^[a-f0-9-]{72}$/.test(device)) throw Error('Autorització incorrecta.')
+  return {token:token as string,device:device as string}
+}
 async function localCopy() {
   await queue
   const blob = await unseal('library')
   if (!blob) return
   const size = new Uint8Array(await blob.slice(0,1).arrayBuffer())[0]
   const {revision, dirty} = JSON.parse(await blob.slice(1,1+size).text()) as {revision:string;dirty:boolean}
-  return { revision, dirty, data: await restore(blob.slice(1+size)) }
+  return { revision, dirty, data: await restore(blob.slice(1+size), true) }
 }
 
-export async function resume(token: string, login = false) {
-  const expiry = Number(token.split('.')[0])
-  if (!Number.isFinite(expiry) || expiry <= Date.now()) throw new Failure(401, 'La sessió ha caducat. Torna a entrar.')
+export async function resume(raw: string, login = false) {
+  const {device,token:initial}=parseAuth(raw)
+  let token=initial
+  const expires=()=>Number(token.split('.')[0])
+  if (!Number.isFinite(expires()) || (!device && expires() <= Date.now()))
+    throw new Failure(401, 'La sessió ha caducat. Torna a entrar.')
+  const expiry=device ? Infinity : expires()
+  let renewal:Promise<void> | undefined
+  async function access() {
+    if (device && expires()<=Date.now()+60000) {
+      // Only a network operation needs a fresh access token. A local launch never waits for it.
+      renewal ??= request('/renew',[device]).then(async r=>{
+        const next=await r.text()
+        if (!(Number(next.split('.')[0])>Date.now())) throw Error('Resposta de sessió incorrecta.')
+        token=next
+      }).finally(()=>{renewal=undefined})
+      await renewal
+    }
+    return token
+  }
   const read = async () => {
-    const res = await request('/read', [token + '\n'])
+    const res = await request('/read', [(await access()) + '\n'])
     const revision = res.headers.get('X-Revision')
     if (!revision) throw Error('No s’ha pogut verificar la versió del repertori.')
     return { data: await restore(await res.blob()), revision }
   }
-  const check = async () => (await request('/check', [token + '\n'])).text()
+  const check = async () => (await request('/check', [(await access()) + '\n'])).text()
   const write = async (version: string, data: Library) =>
-    (await request('/write', [token + ' ' + version + '\n', await archive(data)])).text()
-  const versions = async (): Promise<string[]> => (await request('/versions', [token + '\n'])).json()
+    (await request('/write', [(await access()) + ' ' + version + '\n', await archive(data)])).text()
+  const versions = async (): Promise<string[]> => (await request('/versions', [(await access()) + '\n'])).json()
   const previous = async (version: string) =>
-    (await request('/backup', [token + ' ' + version + '\n'])).blob()
-  const ops = { read, write, check, versions, previous, expiry }
-  const cached = android ? await localCopy() : undefined
+    (await request('/backup', [(await access()) + ' ' + version + '\n'])).blob()
+  const ops = { permanent:!!device, read, write, check, versions, previous, expiry }
+  const cached = android ? await localCopy().catch(e=>{
+    if (!login) throw e
+    // Do not silently overwrite a damaged snapshot during a new login.
+    throw Error('No s’ha pogut obrir la còpia del dispositiu. Conserva les dades de Cantus.')
+  }) : undefined
   const fromCache = cached && (!login || cached.dirty)
   const snapshot = fromCache ? cached : { ...(await read()), dirty: false }
   if (android) {

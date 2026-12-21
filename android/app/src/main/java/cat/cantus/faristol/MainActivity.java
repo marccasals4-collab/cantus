@@ -62,6 +62,10 @@ public class MainActivity extends BridgeActivity {
         return super.dispatchKeyEvent(event);
     }
 
+    boolean canInstallNow() {
+        return !reading && !isFinishing() && !isDestroyed() && hasWindowFocus();
+    }
+
     void readingMode(boolean enabled, boolean pages) {
         stand = enabled && pages;
         reading = enabled;

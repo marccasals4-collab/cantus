@@ -1,3 +1,4 @@
+import { useReaderPinch } from './gestures'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   ChevronDown,
@@ -90,6 +91,7 @@ export function Reader({
   const [loop, setLoop] = useState(false),
     [range, setRange] = useState([1, p?.bars.length || 1])
   const scroll = useRef<HTMLDivElement>(null)
+  useReaderPinch(scroll,zoom,setZoom)
   const player = usePlayer(
     p?.tones || none,
     p?.end || 0,
