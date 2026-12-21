@@ -1,0 +1,63 @@
+name: Cantus · Publicació Android
+on:
+  push:
+    branches: [android/distribucio]
+    paths: ['distribution/**', '.github/workflows/publish-android.yml']
+permissions:
+  contents: write
+concurrency:
+  group: cantus-android-publication
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Consulta les actualitzacions visibles
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api "repos/$GITHUB_REPOSITORY/releases?per_page=30" --jq '.[] | select(.draft==false and .prerelease==false) | [.tag_name,.assets[].name]'
+      - name: Verifica la signatura, el paquet i la versió
+        id: verify
+        if: hashFiles('distribution/version.txt') != ''
+        run: |
+          set -euo pipefail
+          version=$(cat distribution/version.txt)
+          [[ "$version" =~ ^([1-9][0-9]{0,3})\.(0|[1-9][0-9]?)\.(0|[1-9][0-9]?)$ ]]
+          code=$(( BASH_REMATCH[1]*10000+BASH_REMATCH[2]*100+BASH_REMATCH[3] ))
+          apk="Cantus-$version.apk"
+          cat distribution/apk.* > "$apk"
+          [[ "$(sha256sum "$apk" | cut -d' ' -f1)" == "$(cat distribution/sha256.txt)" ]]
+          tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          report=$("$tools/apksigner" verify --print-certs "$apk")
+          grep -Fx 'Signer #1 certificate SHA-256 digest: 49151786ad05abf1116f42685b2069bd421a011d0486cc9e8abc67f58b1abd3e' <<< "$report"
+          [[ $(grep -c 'certificate SHA-256 digest:' <<< "$report") == 1 ]]
+          info=$("$tools/aapt" dump badging "$apk")
+          [[ "$info" == "package: name='cat.cantus.faristol' versionCode='$code' versionName='$version' "* ]]
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Publica i comprova la descàrrega
+        if: steps.verify.outputs.version != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.verify.outputs.version }}
+        run: |
+          set -euo pipefail
+          tag="android-v$VERSION"
+          apk="Cantus-$VERSION.apk"
+          if ! gh release view "$tag" > /dev/null 2>&1; then
+            gh release create "$tag" "$apk" --target "$GITHUB_SHA" --title "Cantus $VERSION per a Android" --notes-file distribution/notes.md
+          fi
+          gh release download "$tag" --pattern "$apk" --dir verify
+          cmp "$apk" "verify/$apk"
+          url="https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/$apk"
+          for attempt in 1 2 3 4 5; do
+            if curl -fsS "https://api.github.com/repos/$GITHUB_REPOSITORY/releases?per_page=30" | jq -e --arg url "$url" 'any(.[] | select(.draft == false and .prerelease == false) | .assets[]; .browser_download_url==$url and .state=="uploaded")'; then
+              curl -fsSL "$url" -o verify/public.apk
+              cmp "$apk" verify/public.apk
+              exit 0
+            fi
+            sleep 15
+          done
+          exit 1
