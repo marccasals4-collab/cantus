@@ -26,7 +26,7 @@ public class CantusDevice extends Plugin {
 
     private record Login(String ticket,String password,boolean remember) {}
     private final java.util.concurrent.atomic.AtomicReference<Login> login = new java.util.concurrent.atomic.AtomicReference<>();
-    @Override protected void handleOnDestroy() { login.set(null); io.shutdown(); }
+    @Override protected void handleOnDestroy() { login.set(null); io.shutdown(); updates.shutdownNow(); }
 
     @PluginMethod public void credentials(PluginCall call) {
         login.set(null);
@@ -51,6 +51,57 @@ public class CantusDevice extends Plugin {
         });
     }
 
+    @PluginMethod public void songMenu(PluginCall call) {
+        MainActivity activity=(MainActivity)getActivity();
+        activity.runOnUiThread(()->{
+            if (!activity.canInstallNow()) {call.resolve();return;}
+            activity.getBridge().getWebView().performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+            android.view.ContextThemeWrapper context=new android.view.ContextThemeWrapper(activity,R.style.CantusUi);
+            com.google.android.material.bottomsheet.BottomSheetDialog sheet=
+                new com.google.android.material.bottomsheet.BottomSheetDialog(context);
+            android.widget.LinearLayout list=new android.widget.LinearLayout(context);
+            list.setOrientation(android.widget.LinearLayout.VERTICAL);
+            int unit=Math.round(8*context.getResources().getDisplayMetrics().density);
+            list.setPadding(unit*2,unit,unit*2,unit*4);
+            android.widget.TextView heading=new android.widget.TextView(context);
+            heading.setText(call.getString("title","Cantus"));
+            heading.setTextSize(21);
+            heading.setMaxLines(3);
+            heading.setTypeface(android.graphics.Typeface.SERIF,android.graphics.Typeface.BOLD);
+            heading.setPadding(unit*2,unit*2,unit*2,unit*2);
+            heading.setTextColor(0xff143f36);
+            list.addView(heading);
+            String[] labels={"Obre al faristol", "Obre l’assaig", "Afegeix a missa",
+                call.getBoolean("favorite",false)?"Treu dels preferits":"Fes preferit", "Edita el cant"};
+            int[] icons={R.drawable.nav_book,R.drawable.nav_chords,R.drawable.nav_mass,
+                android.R.drawable.btn_star_big_on,android.R.drawable.ic_menu_edit};
+            JSObject result=new JSObject();
+            for(int i=0;i<labels.length;i++){
+                if(i==0 && !call.getBoolean("score",false))continue;
+                int index=i;
+                com.google.android.material.button.MaterialButton btn=new com.google.android.material.button.MaterialButton(
+                    context);
+                btn.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xffeff5f0));
+                btn.setTextColor(0xff143f36);
+                btn.setIconTint(android.content.res.ColorStateList.valueOf(0xff17664f));
+                btn.setText(labels[i]);
+                btn.setAllCaps(false);
+                btn.setTextSize(16);
+                btn.setMinHeight(unit*7);
+                btn.setGravity(android.view.Gravity.START|android.view.Gravity.CENTER_VERTICAL);
+                btn.setIconResource(icons[i]);
+                btn.setIconSize(unit*3);
+                btn.setIconPadding(unit*2);
+                btn.setOnClickListener(v->{result.put("index",index);sheet.dismiss();});
+                list.addView(btn);
+            }
+            sheet.setContentView(list);
+            sheet.setOnDismissListener(dialog->call.resolve(result));
+            sheet.show();
+            sheet.getBehavior().setState(com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED);
+        });
+    }
+
     @PluginMethod public void version(PluginCall call) {
         JSObject info = new JSObject();
         info.put("name", BuildConfig.VERSION_NAME);
@@ -58,26 +109,51 @@ public class CantusDevice extends Plugin {
         call.resolve(info);
     }
 
-    // Only the system browser and Android installer handle the APK.
+    private final ExecutorService updates=Executors.newSingleThreadExecutor();
+    private final java.util.concurrent.atomic.AtomicBoolean downloading=new java.util.concurrent.atomic.AtomicBoolean();
     @PluginMethod public void openUpdate(PluginCall call) {
-        String version = call.getString("version", "");
-        if (!version.matches("[1-9][0-9]{0,3}([.](0|[1-9][0-9]?)){2}")) {
-            call.reject("Versió incorrecta.");
+        MainActivity activity=(MainActivity)getActivity();
+        String version=call.getString("version","");
+        try { AppUpdate.code(version); }
+        catch (Exception e){call.reject("Versió incompatible.");return;}
+        if(android.os.Build.VERSION.SDK_INT>=26 && !activity.getPackageManager().canRequestPackageInstalls()){
+            Intent settings=new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                Uri.parse("package:"+activity.getPackageName()));
+            activity.runOnUiThread(()->{
+                try {startActivityForResult(call,settings,"installPermission");}
+                catch(Exception e){call.reject("Permet instal·lar actualitzacions des de Cantus als ajustos d’Android.");}
+            });
+        } else prepareUpdate(call);
+    }
+    @ActivityCallback private void installPermission(PluginCall call, ActivityResult result) {
+        if (call==null)return;
+        if(android.os.Build.VERSION.SDK_INT>=26 && !getActivity().getPackageManager().canRequestPackageInstalls()){
+            call.reject("Instal·lació no autoritzada. Pots tornar-ho a provar quan vulguis.");
             return;
         }
-        String[] parts = version.split("[.]");
-        int code = Integer.parseInt(parts[0])*10000 + Integer.parseInt(parts[1])*100 + Integer.parseInt(parts[2]);
-        if (code <= BuildConfig.VERSION_CODE) {
-            call.reject("Ja tens aquesta versió o una de posterior.");
-            return;
-        }
-        Uri url = Uri.parse("https://github.com/marccasals4-collab/cantus/releases/download/android-v"
-            + version + "/Cantus-" + version + ".apk");
-        getActivity().runOnUiThread(() -> {
+        prepareUpdate(call);
+    }
+    private void prepareUpdate(PluginCall call) {
+        if(!downloading.compareAndSet(false,true)){call.reject("Ja s’està baixant una actualització.");return;}
+        MainActivity activity=(MainActivity)getActivity();
+        updates.execute(()->{
             try {
-                getActivity().startActivity(new Intent(Intent.ACTION_VIEW, url).addCategory(Intent.CATEGORY_BROWSABLE));
-                call.resolve();
-            } catch (android.content.ActivityNotFoundException e) { call.reject("No hi ha cap navegador."); }
+                File apk=AppUpdate.prepare(activity,call.getString("version",""));
+                activity.runOnUiThread(()->{
+                    try {
+                        if(!activity.canInstallNow()){
+                            call.reject("Actualització a punt. Torna a prémer Actualitza quan acabis.");
+                            return;
+                        }
+                        AppUpdate.installer(activity,apk);
+                        call.resolve();
+                    }catch(Exception e){call.reject("No s’ha pogut obrir l’instal·lador d’Android.");}
+                    finally {downloading.set(false);}
+                });
+            }catch(Exception e){
+                downloading.set(false);
+                call.reject("No s’ha pogut baixar o verificar l’actualització. Torna-ho a provar.");
+            }
         });
     }
 
@@ -136,7 +212,7 @@ public class CantusDevice extends Plugin {
             HttpURLConnection conn = null;
             try {
                 String path = call.getString("path", "");
-                if (!path.matches("/(login([?]remember=1)?|read|check|write|versions|backup)")) throw new IOException();
+                if (!path.matches("/(login([?]remember=1)?|read|check|write|versions|backup|renew|forget)")) throw new IOException();
                 File f = file(call);
                 String value=call.getString("header", "");
                 if (path.startsWith("/login")) {
@@ -149,6 +225,7 @@ public class CantusDevice extends Plugin {
                 long size = header.length + f.length();
                 if (size > LIMIT || header.length > 1024) throw new IOException();
                 conn = (HttpURLConnection)new URL(HOST + path).openConnection();
+                if (path.equals("/login?remember=1")) conn.setRequestProperty("X-Cantus-Device","1");
                 conn.setInstanceFollowRedirects(false);
                 conn.setUseCaches(false);
                 conn.setConnectTimeout(12000);

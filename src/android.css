@@ -206,3 +206,19 @@ html.native { background:var(--deep); -webkit-tap-highlight-color:transparent; }
   @keyframes cantusIn {from {opacity:0;transform:translateY(6px)}}
   @keyframes sheetIn {from {opacity:0;transform:translateY(30px)}}
 }
+.native .withShell .song .item {-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.native .syncCard {display:grid;gap:6px;border-left:3px solid var(--green);padding:3px 12px;font-size:14px;line-height:1.35}
+.native .syncCard span {color:#465f56;font-size:13px}
+.native .updateNotice {display:flex;align-items:center;justify-content:space-between;padding-inline:14px;background:#ffedc8;color:#5a400e;flex-shrink:0}
+.native .updateNotice button:first-child {display:flex;align-items:center;gap:10px;font-size:15px;min-height:44px;font-weight:600;flex:1}
+.native .sheetScroll {touch-action:pan-x pan-y;overscroll-behavior:contain}
+.native .stand .sheets {transform-origin:center}
+.native .standBar {max-height:40dvh;overflow-y:auto}
+.native .personal {display:grid;grid-template-columns:minmax(0,1fr);gap:12px;padding:17px;border-radius:16px;background:#f4f3ea}
+.native .personal .pair {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.native .personal h3 {display:flex;align-items:center;gap:8px;color:var(--deep)}
+.native .personal label {display:grid;gap:5px}
+.native .personal input {width:100%;min-width:0}
+.native .personal button {padding-inline:9px}
+.native .personal details summary {font-size:14px;color:var(--deep);padding:10px 0}
+.native .personal details .btn {margin-top:5px;width:100%}

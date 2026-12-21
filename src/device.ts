@@ -4,6 +4,8 @@ export const android = Capacitor.getPlatform() === 'android'
 type Transfer = { id: string }
 type Reply = { status: number; revision?: string; text?: string; length?: number }
 interface Native {
+  songMenu(options:{title:string;score:boolean;favorite:boolean}): Promise<{index?:number}>
+
   credentials(options: {error:string}): Promise<{ticket:string;remember:boolean}>
   navigation(options: {tab:number;detail:boolean;blocked:boolean}): Promise<void>
   version(options: object): Promise<{name:string; code:number}>
@@ -67,3 +69,5 @@ export function saveDocument(file: Blob, name: string, print = false) {
     ? native.print({ id, name })
     : native.save({ id, name, mime: file.type || 'application/octet-stream' }))
 }
+
+export const songMenu = (title:string,score:boolean,favorite:boolean)=>native.songMenu({title,score,favorite})

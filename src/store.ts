@@ -73,7 +73,7 @@ export async function archive(data: Library) {
 export async function backup(data: Library) {
   download(await archive(data), 'Cantus-' + new Date().toISOString().slice(0, 10) + '.zip')
 }
-export async function restore(file: Blob): Promise<Library> {
+export async function restore(file: Blob, trustedLocal = false): Promise<Library> {
   const f = unpack(new Uint8Array(await file.arrayBuffer()), 500e6)
   const data = JSON.parse(strFromU8(f['cantus.json']))
   const bad = () => {
@@ -99,7 +99,7 @@ export async function restore(file: Blob): Promise<Library> {
     )
       bad()
     ids.add(s.id)
-    if (s.xml) readScore(s.xml)
+    if (s.xml && !trustedLocal) readScore(s.xml)
     if (s.pdf) {
       if (!f[i + '.pdf']) bad()
       s.pdf = new Blob([f[i + '.pdf'] as BlobPart], { type: 'application/pdf' })

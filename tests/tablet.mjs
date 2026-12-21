@@ -88,7 +88,7 @@ try {
   await p.locator('button[title="Configuració"]').click()
   await p.getByText('v1.0.0').waitFor()
   assert.equal(downloaded,undefined)
-  await btn('Baixa Cantus 1.0.2').click()
+  await btn('Actualitza Cantus 1.0.2').click()
   await p.waitForTimeout(100)
   assert.equal(downloaded,'1.0.2')
   releaseStatus=503
@@ -240,7 +240,7 @@ try {
   assert.equal(logins,1)
   assert.equal(updates,2)
   await p.locator('button[title="Configuració"]').click()
-  assert.equal(await btn('Baixa Cantus 1.0.2').isDisabled(),true)
+  assert.equal(await btn('Actualitza Cantus 1.0.2').isDisabled(),true)
   assert.deepEqual(errors,[])
   console.log('Pending edits survive restarts, reconnect once, reject conflict OK')
 } catch(e) {

@@ -85,9 +85,9 @@ function BrowserEntry({ enter }: { enter: (session: Session) => void }) {
           </div>
           <label className="remember">
             <input type="checkbox" name="remember" defaultChecked={android} disabled={pending} />
-            Recorda’m durant 30 dies
+            {android ? 'Mantén la sessió oberta' : 'Recorda’m durant 30 dies'}
           </label>
-          {android && <p className="offlineHint">Mantén la sessió per obrir el cançoner sense connexió en aquesta tauleta.</p>}
+          {android && <p className="offlineHint">Mantén la sessió per obrir el cançoner sense connexió en aquest dispositiu.</p>}
           {error && <p role="alert">{error}</p>}
           <button type="submit" className="btn primary" disabled={pending}>
             {pending ? 'Obrint el repertori…' : 'Entra a Cantus'}

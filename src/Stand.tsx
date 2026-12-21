@@ -1,3 +1,7 @@
+import {automatic} from './personal'
+import { useStandGestures } from './gestures'
+import { margins,whole } from './margins'
+import { Scan, Maximize } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, Headphones, LockKeyhole, LockKeyholeOpen, PenLine, Undo2, X, Check, BookOpen, File, ArrowUpToLine, ArrowDownToLine } from 'lucide-react'
 import worker from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'
@@ -38,14 +42,18 @@ async function openSheet(song: Song, chords: boolean): Promise<Sheet> {
 }
 
 let inkQueue = Promise.resolve()
+let safetyTimer=0
+export function inkSaved(){return inkQueue}
 function saveInk(id: string, lines: Stroke[]) {
   const saving = inkQueue.then(() => seal(id, new Blob([JSON.stringify(lines)])))
   inkQueue = saving.catch(() => {})
+  clearTimeout(safetyTimer)
+  safetyTimer=window.setTimeout(()=>void inkQueue.then(automatic).catch(()=>{}),2500)
   return saving
 }
 
-function Leaf({sheet, num, color, penOnly, visible, failure, undo, selected, pick}: {
-  sheet: Sheet; num: number; color:string; penOnly:boolean; visible:boolean; failure:(text:string)=>void
+function Leaf({crop,sheet, num, color, penOnly, visible, failure, undo, selected, pick}: {
+  crop:boolean; sheet: Sheet; num: number; color:string; penOnly:boolean; visible:boolean; failure:(text:string)=>void
   undo:number; selected:boolean; pick:()=>void
 }) {
   const id = sheet.key + '/' + num
@@ -53,6 +61,7 @@ function Leaf({sheet, num, color, penOnly, visible, failure, undo, selected, pic
   const [ink, display] = useState<Stroke[]>([])
   const [loaded, ready] = useState(false)
   const [unreadable, markUnreadable] = useState(false)
+  const [area,frame]=useState(whole)
   const [ratio, aspect] = useState(0.707)
   const draft = useRef<SVGPathElement>(null)
   const active = useRef<{id:number;path:string} | null>(null)
@@ -67,7 +76,7 @@ function Leaf({sheet, num, color, penOnly, visible, failure, undo, selected, pic
       const basic = page.getViewport({scale:1})
       const viewport = page.getViewport({scale: Math.min(2100/basic.width, Math.sqrt(3900000/basic.width/basic.height))})
       // Cantus leaves at least 26 pt side margins on its A4 pages.
-      // External PDFs may extend to the edge, so they are never cropped.
+      // Retain the original coordinate system of older annotations.
       const dx = sheet.trim ? Math.floor(viewport.width * 0.033) : 0
       const dy = sheet.trim ? Math.floor(viewport.height * 0.024) : 0
       const canvas = document.createElement('canvas')
@@ -81,6 +90,7 @@ function Leaf({sheet, num, color, penOnly, visible, failure, undo, selected, pic
       }
       try { await task.promise } finally { page.cleanup() }
       if (disposed) return
+      frame(margins(canvas))
       parent.replaceChildren(canvas)
       await inkQueue
       const saved = await unseal(id)
@@ -115,8 +125,11 @@ function Leaf({sheet, num, color, penOnly, visible, failure, undo, selected, pic
     const box=e.currentTarget.getBoundingClientRect()
     return Math.round((e.clientX-box.left)*1000/box.width)+' '+Math.round((e.clientY-box.top)*1000/box.height)
   }
+  const box=crop ? area : whole
+  const fitted=ratio*box.w/box.h
   return <div className={'leafSlot'+(visible?'':' waiting')} aria-hidden={!visible}>
-    <div className="leaf" style={{aspectRatio:ratio,width:'min(100cqw, '+100*ratio+'cqh)'}}>
+    <div className="leaf" style={{aspectRatio:fitted,width:'min(100cqw, '+100*fitted+'cqh)',overflow:'hidden'}}>
+      <div className="leafArt" style={{position:'absolute',width:100/box.w+'%',height:100/box.h+'%',left:-100*box.x/box.w+'%',top:-100*box.y/box.h+'%'}}>
       <div ref={host} className="paperCanvas" />
       {!loaded && <span className="sheetLoading">Preparant el full…</span>}
       <svg className="ink" viewBox="0 0 1000 1000" preserveAspectRatio="none"
@@ -146,7 +159,7 @@ function Leaf({sheet, num, color, penOnly, visible, failure, undo, selected, pic
         onLostPointerCapture={e=>{if(active.current?.id===e.pointerId)cancelStroke()}}>
         {ink.map((s,i)=><path key={i} stroke={s.color} d={s.path}/>)}
         <path ref={draft} stroke={color || 'none'} />
-      </svg>
+      </svg></div>
     </div>
   </div>
 }
@@ -159,17 +172,22 @@ export function Stand({song,following,chords,moment,note,slotId,previous,start,m
   const [sheet, show]=useState<Sheet>()
   const [page,go]=useState(0)
   const [landscape,rotate]=useState(innerWidth>innerHeight)
-  const [dual,pair]=useState(true)
+  const [dual,pair]=useState(()=>localStorage.getItem('cantus:dual')!=='0')
   const [controls,menu]=useState(false)
   const [locked,lock]=useState(false)
   const [color,pen]=useState('')
-  const [penOnly,restrictPen]=useState(false)
-  const [toolsAbove,dockAbove]=useState(false)
+  const [penOnly,restrictPen]=useState(()=>localStorage.getItem('cantus:pen')==='1')
+  const [toolsAbove,dockAbove]=useState(()=>localStorage.getItem('cantus:above')==='1')
+  useEffect(()=>{
+    localStorage.setItem('cantus:dual',dual?'1':'0')
+    localStorage.setItem('cantus:pen',penOnly?'1':'0')
+    localStorage.setItem('cantus:above',toolsAbove?'1':'0')
+  },[dual,penOnly,toolsAbove])
   const [chosen,select]=useState(0)
   const [undo,revert]=useState(0)
   const [message,tell]=useState('')
   const [error,fail]=useState('')
-  const touch=useRef<{x:number;y:number;id:number;at:number}|null>(null)
+  const [crop,setCrop]=useState(()=>localStorage.getItem('cantus:crop')!=='0')
   const count=sheet?.doc.numPages || 0
   const spread=landscape && dual && count>1
   const first=spread ? page-page%2 : page
@@ -179,10 +197,10 @@ export function Stand({song,following,chords,moment,note,slotId,previous,start,m
     cache.delete(key)
   }
   useEffect(()=>{
-    const resize=()=>{touch.current=null;rotate(innerWidth>innerHeight)}
+    const resize=()=>{rotate(innerWidth>innerHeight)}
     window.addEventListener('resize',resize)
     if (!localStorage.getItem('cantus:guided')) {
-      tell('Toca la dreta per avançar, l’esquerra per tornar i el centre per veure els controls.')
+      tell('Toca els costats per girar full, el centre per veure les eines i amplia amb dos dits.')
       localStorage.setItem('cantus:guided','1')
     }
     return ()=>{window.removeEventListener('resize',resize); for(const key of cache.keys())evict(key)}
@@ -195,7 +213,7 @@ export function Stand({song,following,chords,moment,note,slotId,previous,start,m
   useEffect(()=>{
     let stopped=false
     let timer:number
-    touch.current=null;show(undefined);fail('');pen('');menu(false)
+    show(undefined);fail('');pen('');menu(false)
     for (const key of cache.keys()) if (key!==song && key!==following) evict(key)
     const get=(s:Song)=>{
       if (!cache.has(s)) cache.set(s,openSheet(s,chords))
@@ -222,14 +240,12 @@ export function Stand({song,following,chords,moment,note,slotId,previous,start,m
   },[sheet,page])
   function turn(direction:Direction) {
     if (color) return
-    touch.current=null
     const next=targetPage(page,count,spread,direction)
     if (next!==null) {fail('');go(next);select(next);menu(false);tell('');return}
     if (direction===1 ? !!following : previous) move(direction)
     else tell(direction===1?'Final del cant':'Primer full')
   }
   function toggle() {
-    touch.current=null
     tell('')
     if (color) {pen('');menu(true)}
     else menu(!controls)
@@ -257,31 +273,18 @@ export function Stand({song,following,chords,moment,note,slotId,previous,start,m
       window.removeEventListener('cantus-previous',previous)
     }
   })
+  const gestures=useStandGestures([sheet?.key,first,spread,crop].join(':'),!!color,x=>{
+    if(!sheet)return
+    const direction=tapZone(x)
+    if(!direction||controls||gestures.zoomed)toggle()
+    else if(!locked)turn(direction)
+    else tell('Toc bloquejat · Toca el centre per desbloquejar')
+  },direction=>{if(sheet&&!controls&&!locked)turn(direction)})
   const slots:number[]=[]
   for(let n=Math.max(first-1,0);n<=Math.min(count-1,last+(spread?2:1));n++)slots.push(n)
   return <main className="stand" aria-label="Faristol">
-    <div className="sheets"
-      onPointerDown={e=>{
-        if(color || !sheet || touch.current || !e.isPrimary || e.button!==0 || Math.max(e.width,e.height)>35){touch.current=null;return}
-        e.currentTarget.setPointerCapture(e.pointerId)
-        touch.current={x:e.clientX,y:e.clientY,id:e.pointerId,at:Date.now()}
-      }}
-      onPointerMove={e=>{
-        const t=touch.current
-        if (t && (e.pointerId!==t.id || Math.hypot(e.clientX-t.x,e.clientY-t.y)>17)) touch.current=null
-      }}
-      onPointerCancel={()=>touch.current=null}
-      onLostPointerCapture={()=>touch.current=null}
-      onPointerUp={e=>{
-        const t=touch.current
-        touch.current=null
-        if (!t || t.id!==e.pointerId || color || Math.hypot(e.clientX-t.x,e.clientY-t.y)>17 || Date.now()-t.at>600)return
-        const n=tapZone(t.x/innerWidth)
-        if (!n || controls) toggle()
-        else if (!locked) turn(n)
-        else tell('Toc bloquejat · Toca el centre per desbloquejar')
-      }}>
-      {sheet && slots.map(n=><Leaf key={sheet.key+':'+n} sheet={sheet} num={n} visible={n>=first&&n<=last}
+    <div className="sheets" ref={gestures.view}>
+      {sheet && slots.map(n=><Leaf crop={crop} key={sheet.key+':'+n} sheet={sheet} num={n} visible={n>=first&&n<=last}
         color={color} penOnly={penOnly} selected={chosen===n} pick={()=>{select(n);go(n)}} failure={fail} undo={undo}/>)}
       {!sheet && !error && <span className="sheetLoading">Preparant la partitura…</span>}
     </div>
@@ -305,6 +308,11 @@ export function Stand({song,following,chords,moment,note,slotId,previous,start,m
       </> : <>
         <button aria-label="Pàgina anterior" disabled={locked || (!first && !previous)} onClick={()=>turn(-1)}><ChevronLeft/></button>
         {!locked && <>
+          {gestures.zoomed && <button aria-label="Restableix el zoom" onClick={()=>{gestures.reset();menu(false)}}><Maximize/> 100%</button>}
+          {sheet && <button aria-pressed={crop} aria-label="Retalla els marges" onClick={()=>{
+            localStorage.setItem('cantus:crop',crop?'0':'1')
+            setCrop(!crop);menu(false);tell(crop?'Full sencer':'Marges ajustats')
+          }}><Scan/> Marges</button>}
           <button onClick={rehearse}><Headphones/> Assaig</button>
           {landscape && count>1 && <button aria-label="Canvia entre un full i dos" onClick={()=>pair(!dual)}>{dual?<File/>:<BookOpen/>}</button>}
           {sheet && <button onClick={()=>{select(page);pen('#1456b3')}}><PenLine/> Anota</button>}

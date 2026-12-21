@@ -42,3 +42,37 @@ export async function unseal(id: string) {
   if (!saved) return null
   return new Blob([await crypto.subtle.decrypt({name:'AES-GCM', iv:saved.iv, additionalData:encoder.encode(id)}, await secret(), saved.bytes)])
 }
+
+// Enumerate only score ink. Device credentials and keys never leave this store.
+export async function listInk(){
+  const database=await db()
+  const names=await new Promise<IDBValidKey[]>((resolve,reject)=>{
+    const req=database.transaction('vault').objectStore('vault').getAllKeys(IDBKeyRange.bound('ink1/','ink10',false,true))
+    req.onsuccess=()=>resolve(req.result)
+    req.onerror=()=>reject(req.error)
+  })
+  const result:[string,unknown][]=[]
+  for(const name of names){
+    if(typeof name!=='string'||!name.startsWith('ink1/'))continue
+    const saved=await unseal(name)
+    if(saved)result.push([name,JSON.parse(await saved.text())])
+  }
+  return result
+}
+
+export async function mergeInk(lines:[string,unknown][]){
+  const database=await db(),k=await secret()
+  const encrypted:[string,Box][]=[]
+  for(const [id,value] of lines){
+    if(!id.startsWith('ink1/'))throw Error('Anotació no vàlida.')
+    const iv=crypto.getRandomValues(new Uint8Array(12))
+    const bytes=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:encoder.encode(id)},k,encoder.encode(JSON.stringify(value)))
+    encrypted.push([id,{iv,bytes}])
+  }
+  await new Promise<void>((ok,fail)=>{
+    const tx=database.transaction('vault','readwrite')
+    for(const [id,box] of encrypted)tx.objectStore('vault').put(box,id)
+    tx.oncomplete=()=>ok()
+    tx.onabort=()=>fail(Error('No hi ha prou espai per recuperar les anotacions.'))
+  })
+}

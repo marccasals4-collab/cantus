@@ -180,6 +180,11 @@ public class FaristolTest {
         waitFor("document.querySelector('.withShell .song')");
         if (!update) {
             capture("book");
+            js("document.querySelector('.song .item').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true}))");
+            SystemClock.sleep(650);
+            capture("menu");
+            runner.getUiAutomation().performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK);
+            SystemClock.sleep(750);
             runner.runOnMainSync(()->activity.findViewById(R.id.tab_bottom).findViewById(R.id.tab_mass).performClick());
             waitFor("document.querySelector('.page h1')?.textContent==='Misses'");
             runner.runOnMainSync(()->activity.getOnBackPressedDispatcher().onBackPressed());
@@ -229,6 +234,12 @@ public class FaristolTest {
         });
     }
 
+    private void UriCheck(MainActivity app,File local) {
+        android.net.Uri uri=androidx.core.content.FileProvider.getUriForFile(app,app.getPackageName()+".fileprovider",local);
+        assertEquals("content",uri.getScheme());
+        assertTrue(uri.getPath().endsWith("/trial.apk"));
+    }
+
     @Test public void readAndTurn() throws Exception {
         String phase = InstrumentationRegistry.getArguments().getString("phase", "debug");
         boolean update = phase.equals("after");
@@ -238,6 +249,17 @@ public class FaristolTest {
         Intent launch = new Intent(runner.getTargetContext(),MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         activity = (MainActivity)runner.startActivitySync(launch);
         try {
+            if (phase.equals("verify")) {
+                File dir=activity.getExternalFilesDir(null);
+                int next=BuildConfig.VERSION_CODE+1;
+                String version=(next/10000)+"."+(next/100%100)+"."+(next%100);
+                assertTrue("Newer signed Cantus accepted",AppUpdate.matches(activity,new File(dir,"trial.apk"),version));
+                assertFalse("Different signer rejected",AppUpdate.matches(activity,new File(dir,"other.apk"),version));
+                assertFalse("Different version rejected",AppUpdate.matches(activity,new File(dir,"trial.apk"),"100.1.1"));
+                File local=new File(activity.getCacheDir(),"updates/trial.apk");
+                UriCheck(activity,local);
+                return;
+            }
             if (update) {
                 // A new process with a newer version and no network or server stub.
                 openBook(true);
@@ -272,7 +294,7 @@ public class FaristolTest {
                     if(plugin!=='CantusDevice' || op!=='post') return original(plugin,op,o)
                     if(o.path==='/login?remember=1') {
                       if(o.header==='fixture'||o.header.length!==36)throw Error('Expected single-use ticket')
-                      return {status:200,text:(Date.now()+3600000)+'.fixture'}
+                      return {status:200,text:JSON.stringify({device:'a'.repeat(72),token:(Date.now()+3600000)+'.fixture'})}
                     }
                     if(o.path==='/check') return {status:200,text:'fixture'}
                     if(o.path==='/read'){

@@ -30,7 +30,7 @@ before_ok=1
 run_phase before || before_ok=0
 if [[ -n ${RUNNER_TEMP:-} ]]; then
   mkdir -p "$RUNNER_TEMP/screens"
-  for screen in login keyboard book reader; do
+  for screen in login keyboard book menu reader; do
     adb pull "/sdcard/Android/data/$pkg/files/check-$screen.png" "$RUNNER_TEMP/screens/" || true
   done
 fi
@@ -38,6 +38,12 @@ fi
 next=$((CANTUS_VERSION_CODE+1))
 CANTUS_VERSION_CODE="$next" ./gradlew -PcantusTestRelease :app:assembleRelease
 sign_test "$unsigned" update
+keytool -genkeypair -alias altre -keystore "$dir/other.p12" -storepass:env TEMP_PASS \
+  -storetype PKCS12 -keyalg RSA -validity 2 -dname 'CN=Cantus alternative test signer'
+apksigner sign --ks "$dir/other.p12" --ks-pass env:TEMP_PASS --out "$dir/other.apk" "$unsigned"
+adb push "$dir/update.apk" "/sdcard/Android/data/$pkg/files/trial.apk"
+adb push "$dir/other.apk" "/sdcard/Android/data/$pkg/files/other.apk"
+run_phase verify
 adb install -r -t "$dir/update.apk"
 adb shell dumpsys package "$pkg" > "$dir/package.log"
 grep "versionCode=$next " "$dir/package.log"
