@@ -1,3 +1,4 @@
+import { phrasing,timeline } from './phrasing'
 import { useEffect, useRef, useState } from 'react'
 import { createOrgan, type OrganVoice } from './organ'
 import type { Tone } from './music'
@@ -48,7 +49,7 @@ export function usePlayer(
   const [version, restart] = useState(0)
   function toggle() {
     if (!playing) {
-      ctx ||= new AudioContext()
+      ctx ||= new AudioContext({latencyHint:'playback'})
       void ctx.resume()
       if (at.current >= end) seek(0)
     }
@@ -81,37 +82,25 @@ export function usePlayer(
     const detach = voice === 'Piano' ? undefined : organ.connect(out,voice)
     if (voice === 'Piano') out.connect(ctx.destination)
     let finished = false
-    let origin = ctx.currentTime + 0.035 - start / speed,
-      index = 0,
-      lower = start
+    const audible=tones.filter(n=>hands==='Dues mans'||n.hand===(hands==='Mà dreta'?1:2))
+    const events=voice==='Piano'?audible:phrasing(audible,speed)
+    const begin=ctx.currentTime+.06
+    const schedule=timeline(events,start,from,to,speed,!!loop,begin,
+      (note,time,duration)=>soundNote(out,note.midi+shift,time,duration,voice,note.hand))
     function tick() {
-      const now = ctx.currentTime
-      let beat = (now - origin) * speed
-      if (beat >= to) {
-        if (!loop) {
-          finished = true
-          setPlaying(false)
-          at.current = end
-          setPos(end)
-          return
-        }
-        origin += (Math.floor((beat - from) / (to - from)) * (to - from)) / speed
-        lower = from
-        index = 0
-        beat = (now - origin) * speed
+      const beat=schedule(ctx.currentTime)
+      if(beat===null){
+        finished=true
+        setPlaying(false)
+        at.current=end
+        setPos(end)
+        return
       }
-      at.current = Math.max(beat, lower)
-      setPos(at.current)
-      while (index < tones.length && tones[index].at < Math.min(to, beat + 0.15 * speed)) {
-        const n = tones[index++]
-        if ((hands === 'Mà dreta' && n.hand !== 1) || (hands === 'Mà esquerra' && n.hand !== 2)) continue
-        const begin = Math.max(now, origin + Math.max(n.at, lower) / speed)
-        const length = origin + Math.min(n.at + n.len, to) / speed - begin
-        if (length > 0.005) soundNote(out, n.midi + shift, begin, length, voice, n.hand)
-      }
+      at.current=beat
+      setPos(beat)
     }
     tick()
-    const timer = setInterval(tick, 25)
+    const timer = setInterval(tick, 40)
     return () => {
       clearInterval(timer)
       out.gain.cancelScheduledValues(ctx.currentTime)
