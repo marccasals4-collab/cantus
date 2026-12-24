@@ -1,3 +1,4 @@
+import { indications, spaceMusic } from './notation'
 import { margins } from './margins'
 import { android, saveDocument } from './device'
 import { useEffect, useRef, useState } from 'react'
@@ -7,6 +8,8 @@ import worker from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'
 type Marker = { x: number; y: number; h: number; t: number }
 export async function engrave(el: HTMLElement, xml: string, piece: Piece, zoom: number, example = false) {
   const { OpenSheetMusicDisplay } = await import('opensheetmusicdisplay')
+  const doc = new DOMParser().parseFromString(xml, 'application/xml')
+  const {cues, christmas} = indications(doc)
   const osmd = new OpenSheetMusicDisplay(el, {
     backend: 'svg',
     autoResize: false,
@@ -20,7 +23,7 @@ export async function engrave(el: HTMLElement, xml: string, piece: Piece, zoom: 
     drawMeasureNumbersOnlyAtSystemStart: true,
     drawMetronomeMarks: false,
     disableCursor: true,
-    newSystemFromXML: example && el.clientWidth / zoom > 830,
+    newSystemFromXML: (christmas || example) && el.clientWidth / zoom > 830,
     defaultColorMusic: '#19201e',
   })
   Object.assign(osmd.EngravingRules, {
@@ -32,14 +35,21 @@ export async function engrave(el: HTMLElement, xml: string, piece: Piece, zoom: 
     ChordSymbolYAlignment: true,
     ChordSymbolYOffset: 0.8,
     LyricsHeight: 2,
+    HorizontalBetweenLyricsDistance: .55,
+    LyricsXPaddingForLastNoteInMeasure: false,
+    LyricsUseXPaddingForLongLyrics: true,
+    MaximumLyricsElongationFactor: 4,
+    LyricsXPaddingFactorForLongLyrics: 1.15,
+    VerticalBetweenLyricsDistance: .68,
     MinimumDistanceBetweenSystems: 8,
     MinSkyBottomDistBetweenSystems: 5,
   })
-  await osmd.load(new DOMParser().parseFromString(xml, 'application/xml'))
+  await osmd.load(doc)
   osmd.Zoom = zoom
   osmd.render()
   const marks: Marker[] = []
   const systems: { top: number; bottom: number }[] = []
+  const anchors: {row:number;x:number}[] = []
   const scale = zoom * 10
   osmd.GraphicSheet.MeasureList.forEach((staffs, i) => {
     const rows = staffs?.filter(Boolean)
@@ -47,6 +57,7 @@ export async function engrave(el: HTMLElement, xml: string, piece: Piece, zoom: 
     const y = rows[0].PositionAndShape.AbsolutePosition.y * scale
     const bottom = (rows.at(-1)!.PositionAndShape.AbsolutePosition.y + 4) * scale
     if (y !== systems.at(-1)?.top) systems.push({ top: y, bottom })
+    anchors[i]={row:systems.length-1,x:rows[0].PositionAndShape.AbsolutePosition.x*10}
     const times = new Set<number>()
     for (const row of rows)
       for (const e of row.staffEntries) {
@@ -61,6 +72,15 @@ export async function engrave(el: HTMLElement, xml: string, piece: Piece, zoom: 
         })
       }
   })
+  const tops = systems.map(s=>s.top)
+  const svg=el.querySelector('svg')
+  if(svg){
+    const offsets=spaceMusic(svg,systems,zoom,anchors,cues,christmas)
+    for (const mark of marks) {
+      const i=tops.findIndex(y=>Math.abs(mark.y+scale*.9-y)<.01)
+      mark.y+=offsets[i]||0
+    }
+  }
   marks.sort((a, b) => a.t - b.t)
   return { marks, systems }
 }

@@ -47,7 +47,7 @@ jobs:
           java-version: 21
       - name: Compila la interfície i comprova les proves unitàries
         run: |
-          code=10101
+          code=10200
           if [[ $GITHUB_REF_TYPE == tag ]]; then
             code=$(node --experimental-strip-types --input-type=module -e '
               import {versionCode} from "./src/releases.ts"

@@ -69,7 +69,7 @@ export function usePlayer(
       }).catch(() => {
         if (cancelled) return
         setPlaying(false)
-        alert('No s’han pogut carregar les mostres d’orgue. Torna a obrir Cantus amb connexió i prem Reprodueix.')
+        alert('No s’ha pogut preparar l’orgue. Torna a obrir Cantus.')
       })
       return () => { cancelled = true }
     }
