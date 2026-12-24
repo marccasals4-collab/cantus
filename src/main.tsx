@@ -34,6 +34,8 @@ import { type Library, type Song, moments, seasons, transpose } from './music'
 import { backup, download, previousLibrary, parseFile, restore } from './store'
 import { readCollection } from './catalog'
 import { Stand } from './Stand'
+import { nextMass } from './upcoming'
+import { preparationText, usePreparation } from './prepared'
 import { android, nativeShell, navigation, reading, songMenu } from './device'
 import { useUpdates, Updates } from './Updates'
 import { Entry } from './Entry'
@@ -42,7 +44,7 @@ import { useShared } from './useShared'
 import { Reader } from './Reader'
 import { dossier, printScore } from './Score'
 import { Cover, Icon, Logo, Modal, Select } from './ui'
-import { Planner, Progressions, MassForm, makeSlot, dateOf } from './Sections'
+import { Planner, Progressions, MassForm, makeSlot, dateOf, today } from './Sections'
 import type { Sound } from './audio'
 import './style.css'
 import './android.css'
@@ -125,6 +127,9 @@ function App({ session, leave }: { session: Session; leave: () => void }) {
   const [importErr, report] = useState('')
   const { songs, masses, selected } = data
   const mass = masses.find((m) => m.id === data.mass) ?? masses[0]
+  const upcoming = android ? nextMass(masses, today()) : undefined
+  const planned = tab === 1 ? mass : upcoming
+  const readiness = preparationText(usePreparation(planned, songs, perform || !!modal || !!busy || showingMenu))
   const entry = slot >= 0 ? mass?.slots[slot] : undefined
   const song = songs.find((s) => s.id === (entry?.songId || selected)) || songs[0]
   useEffect(() => {
@@ -462,6 +467,18 @@ function App({ session, leave }: { session: Session; leave: () => void }) {
         </Icon>
       </div>
       <div className="songs" ref={songList} onScroll={e=>{listScroll.current=e.currentTarget.scrollTop}}>
+        {upcoming && !needle && !filterActive && !fav && (
+          <section className="nextMass" aria-label="Pròxima missa">
+            <button className="about" onClick={()=>{set({...data,mass:upcoming.id});switchTab(1)}}>
+              <small>Pròxima missa · {dateOf(upcoming.date)}</small>
+              <strong>{upcoming.name}</strong>
+              <small role="status">{upcoming.slots.length} cants{readiness && ' · '+readiness}</small>
+            </button>
+            <button className="btn primary" onClick={()=>{set({...data,mass:upcoming.id});performAt(0)}}>
+              <Maximize2/> Comença la missa
+            </button>
+          </section>
+        )}
         {listOnly && song && (song.pdf || song.xml) && !needle && !filterActive && !fav && (
           <button className="quickStand" onClick={()=>performAt(-1)}>
             <Cover i={song.art}/>
@@ -573,6 +590,10 @@ function App({ session, leave }: { session: Session; leave: () => void }) {
           song={song}
           chords={showChords}
           previous={slot>0}
+          before={entry && slot>0 ? songs.find(s=>s.id===mass.slots[slot-1]?.songId) : undefined}
+          programme={entry && mass.slots.map(x=>({id:x.id,moment:x.moment,title:songs.find(s=>s.id===x.songId)?.title || ''}))}
+          current={slot}
+          jump={(i)=>{startFrom('first');index(i)}}
           following={entry ? songs.find(s=>s.id===mass.slots[slot+1]?.songId) : undefined}
           moment={entry && (slot+1)+' / '+mass.slots.length+' · '+entry.moment}
           slotId={entry && JSON.stringify([mass.id, entry.id])}
@@ -653,6 +674,7 @@ function App({ session, leave }: { session: Session; leave: () => void }) {
           set={set}
           start={performAt}
           resumeSlot={resumeSlot}
+          ready={readiness}
           resume={() => performAt(resumeSlot, true, true)}
           print={() =>
             run('Preparant el dossier…', () =>

@@ -1,7 +1,8 @@
 import { android } from './device'
 import { useEffect, useRef, useState } from 'react'
 import type { Library } from './music'
-import { checkpoint, Failure, type Session } from './repository'
+import { merge, sameLibrary } from './merge'
+import { checkpoint, saveBase, Failure, type Session } from './repository'
 
 export function useShared(session: Session, paused: boolean, leave: () => void, performing = false) {
   const [data, render] = useState(session.data)
@@ -14,6 +15,8 @@ export function useShared(session: Session, paused: boolean, leave: () => void, 
     data,
     revision: session.revision,
     dirty: session.dirty,
+    base: session.base,
+    sent: [] as Library[],
     writing: false,
     conflict: false,
     paused,
@@ -40,16 +43,75 @@ export function useShared(session: Session, paused: boolean, leave: () => void, 
     }
     warn(e instanceof Error ? e.message : 'Error de connexió.')
   }
+  // Another device was faster, or the reply to an accepted write was lost.
+  async function reconcile(): Promise<boolean> {
+    if (sync.performing || sync.paused) return true
+    const fresh = await session.read()
+    // The server already has what this device sent.
+    for (const sent of sync.sent)
+      if (await sameLibrary(sent, fresh.data)) { sync.base = sent; break }
+    if (!sync.base) return false
+    for (;;) {
+      // Never replace the score being played nor a song being edited.
+      if (sync.disposed || sync.performing || sync.paused) return true
+      const serial = sync.serial
+      const joined = await merge(sync.base, sync.data, fresh.data)
+      const pending = !joined.conflicts.length && !(await sameLibrary(joined.data, fresh.data))
+      if (sync.serial !== serial) continue
+      if (sync.disposed || sync.performing || sync.paused) return true
+      if (joined.conflicts.length)
+        throw new Failure(409, 'S’ha canviat també en un altre dispositiu: ' +
+          joined.conflicts.slice(0, 3).join(', ') + (joined.conflicts.length > 3 ? '…' : '') +
+          '. Baixa els teus canvis abans d’actualitzar.')
+      const { selected, mass } = sync.data
+      const songs = joined.data.songs, masses = joined.data.masses
+      sync.base = fresh.data
+      sync.sent = []
+      sync.revision = fresh.revision
+      sync.dirty = pending
+      sync.data = {
+        ...joined.data,
+        selected: songs.some((s) => s.id === selected) ? selected : fresh.data.selected,
+        mass: masses.some((m) => m.id === mass) ? mass : fresh.data.mass,
+      }
+      render(sync.data)
+      if (pending) await saveBase(fresh.data, fresh.revision).catch(() => {})
+      await checkpoint(sync.data, sync.revision, sync.dirty)
+      return true
+    }
+  }
   async function flush() {
     if (sync.performing || sync.writing || sync.refresh || sync.conflict || !sync.dirty || sync.disposed) return
     sync.writing = true
     savingState(true)
+    let clashes = 0
     try {
       while (sync.dirty && !sync.disposed && !sync.performing) {
         const serial = sync.serial
         const snapshot = sync.data
-        const revision = await session.write(sync.revision, snapshot)
+        let revision: string
+        try {
+          // Until a reply arrives, this may or may not be the shared copy.
+          revision = await session.write(sync.revision, snapshot)
+        } catch (e) {
+          if (!(e instanceof Failure) || e.status !== 409 || ++clashes > 3) {
+            if (e instanceof Failure && (e.status === 0 || e.status >= 500))
+              sync.sent = [snapshot, ...sync.sent].slice(0, 20)
+            throw e
+          }
+          const before = sync.revision
+          if (!await reconcile()) throw e
+          // Postponed until the mass or the open form is finished.
+          if (sync.revision === before) return
+          if (!sync.dirty) markSynced()
+          onlineState(true)
+          warn('')
+          continue
+        }
         sync.revision = revision
+        sync.base = snapshot
+        sync.sent = []
+        if (sync.serial !== serial) await saveBase(snapshot, revision).catch(() => {})
         await checkpoint(sync.data, revision, sync.serial !== serial)
         sync.dirty = sync.serial !== serial
         if (!sync.dirty) markSynced()
@@ -65,12 +127,14 @@ export function useShared(session: Session, paused: boolean, leave: () => void, 
   }
   function set(next: Library) {
     const changed = sync.data.songs !== next.songs || sync.data.masses !== next.masses
+    const first = !sync.dirty
     sync.data = next
     render(next)
     if (!changed) return
     sync.dirty = true
     sync.serial++
     if (android) {
+      if (first && sync.base) void saveBase(sync.base, sync.revision).catch(() => {})
       void checkpoint(next, sync.revision, true).catch(fail)
     }
     if (sync.conflict) return
@@ -112,6 +176,8 @@ export function useShared(session: Session, paused: boolean, leave: () => void, 
       if (sync.serial !== serial || sync.disposed || (!force && sync.paused)) return
       const { selected, mass } = sync.data
       sync.revision = fresh.revision
+      sync.base = fresh.data
+      sync.sent = []
       sync.dirty = sync.conflict = false
       sync.data = {
         ...fresh.data,
@@ -134,7 +200,11 @@ export function useShared(session: Session, paused: boolean, leave: () => void, 
     }
   }
   useEffect(()=>{
-    if (!android || paused || performing) return
+    if (paused || performing) return
+    if (!android) {
+      if (sync.dirty && !sync.conflict) void flush()
+      return
+    }
     if (sync.revoked || Date.now()>=session.expiry) { leave(); return }
     const timer=setTimeout(()=>{if(sync.dirty) void flush(); else void refresh()},350)
     return ()=>clearTimeout(timer)
