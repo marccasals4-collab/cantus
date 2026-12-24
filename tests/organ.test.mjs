@@ -2,47 +2,32 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 
-test('Els dos registres cobreixen cinc octaves amb bucles dins de cada mostra', () => {
-  const file = (name) => readFileSync(new URL('../src/pipes/' + name, import.meta.url))
-  const ends = JSON.parse(file('loops.json').toString())
-  for (const rank of ['suau', 'ple']) {
-    for (let bank = 0; bank < 3; bank++) {
-      const key = rank + bank
-      const samples = file(key + '.mp3')
-      assert.equal(samples.subarray(0, 3).toString(), 'ID3')
-      assert.ok(samples.length > 480000)
-      assert.equal(ends[key].length, 7)
-      for (const frame of ends[key]) {
-        assert.ok(frame / 44100 > 1.12 && frame / 44100 < 3.5)
-      }
-    }
-  }
-})
+const file = (name) => readFileSync(new URL('../src/pipes/' + name, import.meta.url))
+const ranks = JSON.parse(file('ranks.json').toString())
 
-test('Cada registre té 21 perfils de 20 harmònics normalitzats', () => {
-  const ranks = JSON.parse(readFileSync(new URL('../src/pipes/ranks.json', import.meta.url)))
-  for (const name of ['suau', 'ple']) {
-    assert.equal(ranks[name].length, 21)
-    for (const profile of ranks[name]) {
-      assert.equal(profile.length, 20)
-      assert.ok(profile.every(x => Number.isFinite(x) && x >= 0))
-      assert.ok(Math.abs(Math.hypot(...profile) - 1) < 0.001)
+test('Els quatre registres cobreixen cinc octaves amb bucle i final dins del fitxer', () => {
+  assert.deepEqual(Object.keys(ranks), ['cant', 'dolc', 'bordo', 'ple'])
+  for (const [name, { level, pipes }] of Object.entries(ranks)) {
+    const flac = file(name + '.flac')
+    assert.equal(flac.subarray(0, 4).toString(), 'fLaC')
+    const info = flac.readBigUInt64BE(18)
+    const rate = Number(info >> 44n)
+    assert.equal(rate, 32000)
+    assert.equal(Number((info >> 41n) & 7n) + 1, 2)
+    const seconds = Number(info & 0xfffffffffn) / rate
+    assert.ok(level > 1 && level < 6)
+    assert.equal(pipes.length, 12)
+    let before = 0
+    for (const p of pipes) {
+      assert.ok(p.at >= before && p.at < p.loop[0] && p.loop[0] < p.match && p.match < p.loop[1])
+      assert.ok(p.loop[1] < p.tail && p.last > 1.4)
+      before = p.tail + p.last
+      assert.ok(before <= seconds + 0.001)
+      // Afinació dins de 25 cents i bucle amb un nombre enter de períodes.
+      assert.ok(Math.abs(1200 * Math.log2(p.pitch / (440 * 2 ** ((p.key - 69) / 12)))) < 25)
+      const cycles = (p.loop[1] - p.loop[0]) * p.pitch
+      assert.ok(Math.abs(cycles - Math.round(cycles)) < 0.05)
     }
-  }
-})
-
-test('El banc té tres registres complets, marge de volum i bucles continus', () => {
-  const b = readFileSync(new URL('../src/pipes/organ.wav', import.meta.url))
-  assert.equal(b.readUInt32LE(24), 22050)
-  assert.equal(b.length, 44 + 63 * 44100 * 2)
-  for (let i = 0; i < 63; i++) {
-    const sample = j => b.readInt16LE(44 + (44100*i+j)*2)
-    let peak = 0, step = 0
-    for (let j = 1; j < 44100; j++) {
-      peak = Math.max(peak, Math.abs(sample(j)))
-      step = Math.max(step, Math.abs(sample(j)-sample(j-1)))
-    }
-    assert.ok(peak > 8000 && peak < 32000)
-    assert.ok(Math.abs(sample(44099)-sample(11025)) <= step+2)
+    for (let midi = 36; midi <= 96; midi++) assert.ok(pipes.some((p) => Math.abs(p.key - midi) <= 6))
   }
 })
