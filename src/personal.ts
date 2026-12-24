@@ -5,7 +5,7 @@ import type {Library} from './music'
 type Personal={version:1; at:number; ink:[string,unknown][]; settings:[string,string][]}
 const encoder=new TextEncoder()
 const magic='CANTUS11'
-const isSetting=(k:string)=>['cantus:last','cantus:mass','cantus:crop','cantus:guided','cantus:pen','cantus:dual','cantus:above'].includes(k)
+const isSetting=(k:string)=>['cantus:last','cantus:mass','cantus:crop','cantus:guided','cantus:pen','cantus:dual','cantus:split','cantus:above'].includes(k)
   || k.startsWith('cantus:bookmark:')||k.startsWith('page:ink1/')
 const snapshot=async():Promise<Personal>=>({
   version:1,at:Date.now(),ink:await listInk(),

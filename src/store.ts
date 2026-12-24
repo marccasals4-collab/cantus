@@ -1,7 +1,9 @@
+import { validEditions } from './versions'
 import { android, saveDocument } from './device'
 import { unzipSync, zipSync, strFromU8, strToU8 } from 'fflate'
 import { blank, fromXML, readScore, type Library, type Song } from './music'
 import { validLabels } from './catalog'
+import { validGaps } from './masses'
 export async function previousLibrary(): Promise<Library | undefined> {
   const base = await new Promise<IDBDatabase>((ok, fail) => {
     const req = indexedDB.open('cantus:' + location.pathname.replace(/index\.html$/, ''), 1)
@@ -85,6 +87,7 @@ export async function restore(file: Blob, trustedLocal = false): Promise<Library
   data.songs.forEach((s: Song, i: number) => {
     if (
       !validLabels(s) ||
+      !validEditions(s) ||
       !strings(s.id, s.title, s.author, s.moment, s.season, s.ref, s.notes) ||
       !s.id ||
       ids.has(s.id) ||
@@ -99,7 +102,9 @@ export async function restore(file: Blob, trustedLocal = false): Promise<Library
     )
       bad()
     ids.add(s.id)
+    if (s.lyrics !== undefined && typeof s.lyrics !== 'string') delete s.lyrics
     if (s.xml && !trustedLocal) readScore(s.xml)
+    if (!trustedLocal) for(const old of s.history || []) if(old.xml) readScore(old.xml)
     if (s.pdf) {
       if (!f[i + '.pdf']) bad()
       s.pdf = new Blob([f[i + '.pdf'] as BlobPart], { type: 'application/pdf' })
@@ -113,6 +118,8 @@ export async function restore(file: Blob, trustedLocal = false): Promise<Library
   for (const m of data.masses) {
     if (!strings(m.id, m.name, m.date) || !Array.isArray(m.slots)) bad()
     for (const s of m.slots) if (!strings(s.id, s.moment, s.note) || !ids.has(s.songId)) bad()
+    // Optional fields never prevent opening the repertoire.
+    if (!validGaps(m.gaps)) delete m.gaps
   }
   return data
 }

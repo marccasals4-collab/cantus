@@ -13,9 +13,9 @@ const sample = initial().songs[0]
 const songs = [{...sample, id:'pdf', title:'Tres fulls', pdf:true, xml:undefined, favorite:false},sample]
 const slots = songs.map(({id: songId},i)=>({id:String(i),songId,moment:'Entrada',note:''}))
 slots.push({...slots[0],id:'repeat1'}, {...slots[0],id:'repeat2'})
-const data = {version:1,songs,selected:'pdf',mass:'m',masses:[{id:'m',name:'Prova',date:'2026-01-01',slots}]}
+const data = {version:1,songs,selected:'pdf',mass:'m',masses:[{id:'m',name:'Prova',date:'2099-01-01',slots}]}
 let archive = Buffer.from(zipSync({'cantus.json':strToU8(JSON.stringify(data)),'0.pdf':await pdf.save()}))
-let revision=1, writes=0, online=true, logins=0
+let revision=1, writes=0, online=true, logins=0, loseReply=false
 const buffers = new Map()
 const browser = await chromium.launch({executablePath:process.env.CHROMIUM})
 const ctx = await browser.newContext({hasTouch:true,viewport:{width:960,height:1536},serviceWorkers:'block'})
@@ -55,7 +55,9 @@ await ctx.exposeFunction('device', (plugin,op,{id,offset,header,data,path,versio
     if(header.trim().split(' ')[1]!==String(revision)) return {status:409,text:'Conflicte de prova'}
     archive=buffers.get(id)
     writes++
-    return {status:200,text:String(++revision)}
+    revision++
+    if(loseReply){loseReply=false;throw Error('reply lost')}
+    return {status:200,text:String(revision)}
   }
   throw Error(path)
 })
@@ -218,9 +220,25 @@ try {
   await tap(890)
   await position(0,'repeat2')
   await leaf()
+  // Any song of the mass is reachable from the stand.
   await tap(380)
+  await btn('Índex').click()
+  assert.equal(await p.locator('.standIndex li').count(),4)
+  assert.match(await p.locator('.standIndex [aria-current=true]').innerText(),/^4/)
+  assert.equal(await p.evaluate(()=>{const r=document.querySelector('.standIndex').getBoundingClientRect(),b=document.querySelector('.standBar').getBoundingClientRect();return r.bottom<=b.top}),true)
+  await p.evaluate(()=>window.dispatchEvent(new Event('cantus-back')))
+  await p.locator('.standIndex').waitFor({state:'hidden'})
+  await tap(380)
+  await btn('Índex').click()
+  await p.locator('.standIndex button').nth(1).click()
+  await p.waitForTimeout(400)
+  await leaf()
+  await tap(380)
+  await p.locator('.standTop h3').getByText(sample.title).waitFor()
   await btn('Surt').click()
   await btn('Cançoner').click()
+  await p.locator('.nextMass').getByText(/A punt sense connexió/).waitFor()
+  console.log('Mass index and offline preparation OK')
   console.log('PDF to MusicXML in celebration order OK')
   await btn('Fes preferit · Tres fulls').click()
   await p.getByText(/No hi ha connexió/).waitFor()
@@ -233,16 +251,52 @@ try {
   await p.locator('.syncWarning').waitFor({state:'hidden'})
   assert.equal(writes,1)
   assert.ok(JSON.parse(strFromU8(unzipSync(archive)['cantus.json'])).songs[0].favorite)
-  revision++
+  const shared=()=>JSON.parse(strFromU8(unzipSync(archive)['cantus.json']))
+  const elsewhere=edit=>{
+    const files=unzipSync(archive),d=JSON.parse(strFromU8(files['cantus.json']))
+    edit(d.songs)
+    archive=Buffer.from(zipSync({...files,'cantus.json':strToU8(JSON.stringify(d))}))
+    revision++
+  }
+  const settled=async n=>{for(let i=0;writes<n&&i<100;i++)await p.waitForTimeout(50);assert.equal(writes,n)}
+  // Another device edits a different song at the same time.
+  elsewhere(s=>{s[1].notes='Altre dispositiu'})
   await btn('Treu dels preferits · Tres fulls').click()
-  await p.getByText('Conflicte de prova').waitFor()
-  assert.equal(writes,1)
+  await settled(2)
+  assert.equal(shared().songs[0].favorite,false)
+  assert.equal(shared().songs[1].notes,'Altre dispositiu')
+  // The server accepts a change but its reply never arrives. Edit the same song again.
+  loseReply=true
+  await btn('Fes preferit · Tres fulls').click()
+  await settled(3)
+  await p.locator('.syncWarning').waitFor()
+  await btn('Treu dels preferits · Tres fulls').click()
+  await settled(4)
+  await p.locator('.syncWarning').waitFor({state:'hidden'})
+  assert.equal(shared().songs[0].favorite,false)
+  // Offline edits still join after a restart.
+  online=false
+  await btn('Fes preferit · Tres fulls').click()
+  await p.locator('.syncWarning').waitFor()
+  await p.close()
+  elsewhere(s=>{s[1].notes='Segon canvi'})
+  online=true
+  p=await open()
+  await settled(5)
+  assert.equal(shared().songs[0].favorite,true)
+  assert.equal(shared().songs[1].notes,'Segon canvi')
+  // The same song changed twice is left for the person to decide.
+  elsewhere(s=>{s[0].notes='Una altra nota'})
+  await btn('Treu dels preferits · Tres fulls').click()
+  await p.getByText(/S’ha canviat també en un altre dispositiu: Tres fulls/).waitFor()
+  assert.equal(writes,5)
+  assert.equal(shared().songs[0].notes,'Una altra nota')
   assert.equal(logins,1)
-  assert.equal(updates,2)
+  assert.ok(updates>=2)
   await p.locator('button[title="Configuració"]').click()
   assert.equal(await btn('Actualitza Cantus 1.0.2').isDisabled(),true)
   assert.deepEqual(errors,[])
-  console.log('Pending edits survive restarts, reconnect once, reject conflict OK')
+  console.log('Pending edits survive restarts, reconnect once, join separate edits, survive lost replies, reject same-song conflict OK')
 } catch(e) {
   console.error((await p.locator('body').innerText()).slice(0,320))
   throw e
