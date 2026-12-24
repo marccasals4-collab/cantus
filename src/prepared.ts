@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { android } from './device'
+import { keepsCopy } from './repository'
 import { discard, names, seal, unseal } from './vault'
 import type { Mass, Song } from './music'
 
@@ -22,7 +22,7 @@ export async function sheetFile(song: Song, chords: boolean): Promise<Blob> {
   if (saved) return saved
   const file = await (await import('./scorePDF')).scorePDF(song, chords)
   // A full disk must not prevent reading.
-  if (android) await seal(id, file).catch(() => {})
+  if (keepsCopy()) await seal(id, file).catch(() => {})
   return file
 }
 
@@ -51,7 +51,7 @@ export function usePreparation(mass: Mass | undefined, songs: Song[], paused: bo
     serial.current = { songs: wanted, n: serial.current.n + 1 }
   const id = mass ? mass.id + '/' + serial.current.n : ''
   useEffect(() => {
-    if (!android || !id || paused) return
+    if (!keepsCopy() || !id || paused) return
     let cancelled = false
     let touched = Date.now()
     const touch = () => { touched = Date.now() }

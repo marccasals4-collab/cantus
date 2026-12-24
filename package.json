@@ -10,7 +10,8 @@
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
     "portable": "node portable.mjs",
     "test:tablet": "node --experimental-strip-types tests/tablet.mjs",
-    "test:web": "node --experimental-strip-types tests/web.mjs"
+    "test:web": "node --experimental-strip-types tests/web.mjs",
+    "test:offline": "node --experimental-strip-types tests/offline.mjs"
   },
   "dependencies": {
     "@capacitor/android": "8.7.1",
