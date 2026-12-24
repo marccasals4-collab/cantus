@@ -39,9 +39,18 @@ export type Song = {
   keywords?: string
   also?: string[]
   times?: string[]
+  /** Reviewed words for the assembly. Without it they are read from the score. */
+  lyrics?: string
 }
 export type Slot = { id: string; moment: string; songId: string; note: string }
-export type Mass = { id: string; name: string; date: string; slots: Slot[] }
+export type Mass = {
+  id: string
+  name: string
+  date: string
+  slots: Slot[]
+  template?: boolean
+  gaps?: import('./masses').Gap[]
+}
 export type Library = { songs: Song[]; masses: Mass[]; selected: string; mass: string }
 export const moments = [
   'Entrada',
