@@ -38,7 +38,8 @@ export function usePlayer(
 ) {
   const [pos, setPos] = useState(0),
     [playing, setPlaying] = useState(false)
-  const [ready, setReady] = useState(false)
+  // Registre d’orgue amb les mostres a punt.
+  const [ready, setReady] = useState<Sound>()
   const at = useRef(0),
     bus = useRef<GainNode | null>(null)
   function seek(t: number) {
@@ -61,11 +62,10 @@ export function usePlayer(
   }
   useEffect(() => {
     if (!playing || !tones.length) return
-    if (voice !== 'Piano' && !ready) {
+    if (voice !== 'Piano' && !(organ ??= createOrgan(ctx)).ready(voice)) {
       let cancelled = false
-      organ ??= createOrgan(ctx)
-      organ.load().then(() => {
-        if (!cancelled) setReady(true)
+      organ.load(voice).then(() => {
+        if (!cancelled) setReady(voice)
       }).catch(() => {
         if (cancelled) return
         setPlaying(false)
@@ -112,5 +112,5 @@ export function usePlayer(
   useEffect(() => {
     if (bus.current) bus.current.gain.setTargetAtTime(volume, ctx.currentTime, 0.015)
   }, [volume])
-  return { pos, playing, toggle, stop, seek, loading: playing && voice !== 'Piano' && !ready }
+  return { pos, playing, toggle, stop, seek, loading: playing && voice !== 'Piano' && !organ?.ready(voice) }
 }
