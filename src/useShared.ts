@@ -2,9 +2,9 @@ import { android } from './device'
 import { useEffect, useRef, useState } from 'react'
 import type { Library } from './music'
 import { merge, sameLibrary } from './merge'
-import { checkpoint, saveBase, Failure, type Session } from './repository'
+import { checkpoint, keepsCopy, saveBase, Failure, type Session } from './repository'
 
-export function useShared(session: Session, paused: boolean, leave: () => void, performing = false) {
+export function useShared(session: Session, paused: boolean, leave: (discardEdits?: boolean) => void, performing = false) {
   const [data, render] = useState(session.data)
   const [problem, warn] = useState('')
   const [saving, savingState] = useState(false)
@@ -25,12 +25,28 @@ export function useShared(session: Session, paused: boolean, leave: () => void, 
     refresh: false,
     clock: 0,
     serial: 0,
+    waiting: false,
+    // The last edit known to be in the local copy.
+    stored: session.dirty && session.fromCache && !session.copyIssue ? 0 : -1,
   }).current
   sync.paused = paused
   sync.performing = performing
   const [lastSync,stamp]=useState(0)
   function markSynced() { stamp(Date.now()) }
+  async function keep(revision: string, dirty: boolean) {
+    const serial = sync.serial
+    if (!await checkpoint(sync.data, revision, dirty)) return
+    sync.stored = serial
+    if (sync.waiting && sync.dirty) explain()
+  }
+  // In a browser, tell the person that closing the tab is safe.
+  function explain() {
+    warn(!android && sync.stored === sync.serial
+      ? 'No hi ha connexió. Els canvis queden desats en aquest navegador i s’enviaran quan torni.'
+      : 'No hi ha connexió amb el repertori. Torna-ho a provar.')
+  }
   function fail(e: unknown) {
+    sync.waiting = e instanceof Failure && e.status === 0
     if (e instanceof Failure && e.status === 0) onlineState(false)
     if (e instanceof Failure && e.status === 401) {
       if (sync.performing) sync.revoked=true
@@ -41,7 +57,8 @@ export function useShared(session: Session, paused: boolean, leave: () => void, 
       sync.conflict = true
       conflictState(true)
     }
-    warn(e instanceof Error ? e.message : 'Error de connexió.')
+    if (sync.waiting && sync.dirty) explain()
+    else warn(e instanceof Error ? e.message : 'Error de connexió.')
   }
   // Another device was faster, or the reply to an accepted write was lost.
   async function reconcile(): Promise<boolean> {
@@ -76,7 +93,7 @@ export function useShared(session: Session, paused: boolean, leave: () => void, 
       }
       render(sync.data)
       if (pending) await saveBase(fresh.data, fresh.revision).catch(() => {})
-      await checkpoint(sync.data, sync.revision, sync.dirty)
+      await keep(sync.revision, sync.dirty)
       return true
     }
   }
@@ -105,6 +122,7 @@ export function useShared(session: Session, paused: boolean, leave: () => void, 
           if (sync.revision === before) return
           if (!sync.dirty) markSynced()
           onlineState(true)
+          sync.waiting = false
           warn('')
           continue
         }
@@ -112,10 +130,12 @@ export function useShared(session: Session, paused: boolean, leave: () => void, 
         sync.base = snapshot
         sync.sent = []
         if (sync.serial !== serial) await saveBase(snapshot, revision).catch(() => {})
-        await checkpoint(sync.data, revision, sync.serial !== serial)
+        // A closed browser session must not leave a new copy behind.
+        if (android || !sync.disposed) await keep(revision, sync.serial !== serial)
         sync.dirty = sync.serial !== serial
         if (!sync.dirty) markSynced()
         onlineState(true)
+        sync.waiting = false
         warn('')
       }
     } catch (e) {
@@ -133,10 +153,8 @@ export function useShared(session: Session, paused: boolean, leave: () => void, 
     if (!changed) return
     sync.dirty = true
     sync.serial++
-    if (android) {
-      if (first && sync.base) void saveBase(sync.base, sync.revision).catch(() => {})
-      void checkpoint(next, sync.revision, true).catch(fail)
-    }
+    if (first && sync.base) void saveBase(sync.base, sync.revision).catch(() => {})
+    void keep(sync.revision, true).catch(fail)
     if (sync.conflict) return
     savingState(true)
     clearTimeout(sync.clock)
@@ -188,6 +206,7 @@ export function useShared(session: Session, paused: boolean, leave: () => void, 
       render(sync.data)
       onlineState(true)
       conflictState(false)
+      sync.waiting = false
       warn('')
     } catch (e) {
       if (force || (e instanceof Failure && e.status === 401)) fail(e)
@@ -202,7 +221,7 @@ export function useShared(session: Session, paused: boolean, leave: () => void, 
   useEffect(()=>{
     if (paused || performing) return
     if (sync.revoked || Date.now()>=session.expiry) { leave(); return }
-    if (!android) {
+    if (!keepsCopy() && !session.fromCache) {
       if (sync.dirty && !sync.conflict) void flush()
       return
     }
@@ -213,16 +232,14 @@ export function useShared(session: Session, paused: boolean, leave: () => void, 
     const tick = () => {
       if (sync.performing || sync.disposed) return
       if (Date.now() >= session.expiry) leave()
-      else if (android && sync.dirty && !sync.paused && !document.hidden) void flush()
+      else if (sync.dirty && !sync.paused && !document.hidden) void flush()
       else void refresh()
     }
     const disconnect = () => onlineState(false)
-    if (android) {
-      window.addEventListener('online', tick)
-      window.addEventListener('offline', disconnect)
-      document.addEventListener('visibilitychange', tick)
-      if (!session.fromCache) markSynced()
-    }
+    window.addEventListener('online', tick)
+    window.addEventListener('offline', disconnect)
+    document.addEventListener('visibilitychange', tick)
+    if (!session.fromCache) markSynced()
     const timer = setInterval(tick, android ? 15000 : 45000)
     // A 30-day delay exceeds the browser's signed 32-bit timer limit.
     let expiry: ReturnType<typeof setTimeout>
@@ -233,7 +250,7 @@ export function useShared(session: Session, paused: boolean, leave: () => void, 
     }
     if (Number.isFinite(session.expiry)) schedule()
     const protect = (e: BeforeUnloadEvent) => {
-      if (sync.dirty) {
+      if (sync.dirty && (android || sync.stored !== sync.serial)) {
         e.preventDefault()
         e.returnValue = true
       }
@@ -268,7 +285,10 @@ export function useShared(session: Session, paused: boolean, leave: () => void, 
         alert('Hi ha canvis locals pendents. Sincronitza’ls o desa’n una còpia i actualitza el repertori abans de sortir.')
         return
       }
-      if (!sync.dirty || confirm('Queden canvis sense desar. Vols sortir i descartar-los?')) leave()
+      if (!sync.dirty || confirm('Queden canvis sense desar. Vols sortir i descartar-los?')) {
+        clearTimeout(sync.clock)
+        leave(sync.dirty)
+      }
     },
   }
 }
