@@ -3,10 +3,11 @@ import { useStandGestures } from './gestures'
 import { margins,whole } from './margins'
 import { Scan, Maximize } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { ChevronLeft, ChevronRight, Headphones, LockKeyhole, LockKeyholeOpen, PenLine, Undo2, X, Check, BookOpen, File, ArrowUpToLine, ArrowDownToLine } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Headphones, LockKeyhole, LockKeyholeOpen, PenLine, Undo2, X, Check, BookOpen, File, ArrowUpToLine, ArrowDownToLine, ListMusic } from 'lucide-react'
 import worker from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import type { Song } from './music'
+import { sheetFile } from './prepared'
 import { seal, unseal } from './vault'
 import { pedal, tapZone, targetPage, type Direction } from './turns'
 import './stand.css'
@@ -16,6 +17,10 @@ type Sheet = { doc: PDFDocumentProxy; key: string; trim: boolean }
 type Props = {
   song: Song
   following?: Song
+  before?: Song
+  programme?: { id: string; moment: string; title: string }[]
+  current?: number
+  jump?: (i: number) => void
   chords: boolean
   moment?: string
   note?: string
@@ -27,7 +32,7 @@ type Props = {
   rehearse: () => void
 }
 
-// Retain at most the current and next score. Warming the next item avoids
+// Retain at most the previous, current and next score. Warming the next item avoids
 // engraving a whole MusicXML file on the beat when the organist turns a page.
 async function openSheet(song: Song, chords: boolean): Promise<Sheet> {
   const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs')
@@ -36,7 +41,7 @@ async function openSheet(song: Song, chords: boolean): Promise<Sheet> {
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', source))
   const fingerprint = Array.from(digest, x => x.toString(16).padStart(2, '0')).join('')
   const key = ['ink1',song.id,fingerprint,song.shift,chords].join('/')
-  const file = song.xml ? await (await import('./scorePDF')).scorePDF(song, chords) : song.pdf!
+  const file = await sheetFile(song, chords)
   const doc = await pdfjs.getDocument({data: await file.arrayBuffer(), isEvalSupported:false}).promise
   return {doc, key, trim: !!song.xml}
 }
@@ -164,7 +169,7 @@ function Leaf({crop,sheet, num, color, penOnly, visible, failure, undo, selected
   </div>
 }
 
-export function Stand({song,following,chords,moment,note,slotId,previous,start,move,close,rehearse}:Props) {
+export function Stand({song,following,before,programme,current,jump,chords,moment,note,slotId,previous,start,move,close,rehearse}:Props) {
   // The same song can occur more than once in a celebration. Ink belongs
   // to the score, while the page belongs to this occurrence.
   const pageKey = (s: Sheet) => 'page:' + s.key + (slotId ? ':' + slotId : '')
@@ -175,6 +180,7 @@ export function Stand({song,following,chords,moment,note,slotId,previous,start,m
   const [dual,pair]=useState(()=>localStorage.getItem('cantus:dual')!=='0')
   const [controls,menu]=useState(false)
   const [locked,lock]=useState(false)
+  const [index,showIndex]=useState(false)
   const [color,pen]=useState('')
   const [penOnly,restrictPen]=useState(()=>localStorage.getItem('cantus:pen')==='1')
   const [toolsAbove,dockAbove]=useState(()=>localStorage.getItem('cantus:above')==='1')
@@ -213,8 +219,8 @@ export function Stand({song,following,chords,moment,note,slotId,previous,start,m
   useEffect(()=>{
     let stopped=false
     let timer:number
-    show(undefined);fail('');pen('');menu(false)
-    for (const key of cache.keys()) if (key!==song && key!==following) evict(key)
+    show(undefined);fail('');pen('');menu(false);showIndex(false)
+    for (const key of cache.keys()) if (key!==song && key!==following && key!==before) evict(key)
     const get=(s:Song)=>{
       if (!cache.has(s)) cache.set(s,openSheet(s,chords))
       return cache.get(s)!
@@ -234,12 +240,13 @@ export function Stand({song,following,chords,moment,note,slotId,previous,start,m
       },300)
     }).catch(()=>{if(!stopped)fail('No s’ha pogut maquetar aquesta peça. Pots obrir el lector d’assaig.')})
     return ()=>{stopped=true;clearTimeout(timer)}
-  },[song,following,chords,slotId])
+  },[song,following,before,chords,slotId])
   useEffect(()=>{
     if (sheet) localStorage.setItem(pageKey(sheet),String(page))
   },[sheet,page])
   function turn(direction:Direction) {
     if (color) return
+    showIndex(false)
     const next=targetPage(page,count,spread,direction)
     if (next!==null) {fail('');go(next);select(next);menu(false);tell('');return}
     if (direction===1 ? !!following : previous) move(direction)
@@ -247,11 +254,12 @@ export function Stand({song,following,chords,moment,note,slotId,previous,start,m
   }
   function toggle() {
     tell('')
+    if (index) {showIndex(false);menu(false);return}
     if (color) {pen('');menu(true)}
     else menu(!controls)
   }
   useEffect(()=>{
-    const back=()=>{if(color || !controls)toggle();else if(!locked)close()}
+    const back=()=>{if(color || index || !controls)toggle();else if(!locked)close()}
     const key=(e:KeyboardEvent)=>{
       if(e.altKey||e.ctrlKey||e.metaKey)return
       if(e.key==='Escape'){e.preventDefault();back();return}
@@ -289,7 +297,13 @@ export function Stand({song,following,chords,moment,note,slotId,previous,start,m
       {!sheet && !error && <span className="sheetLoading">Preparant la partitura…</span>}
     </div>
     {message && !controls && <div role="status" className="standToast">{message}</div>}
-    {(controls || error) && !color && <div className="standTop">
+    {index && programme && <div role="navigation" className="standIndex" aria-label="Cants de la missa">
+      <ol>{programme.map((x,i)=><li key={x.id}><button aria-current={i===current ? 'true' : undefined}
+        ref={i===current ? el=>el?.scrollIntoView({block:'nearest'}) : undefined}
+        onClick={()=>{showIndex(false);menu(false);if(i!==current)jump?.(i)}}>
+        <b>{i+1}</b><span className="indexText"><small>{x.moment}</small>{x.title}</span></button></li>)}</ol>
+    </div>}
+    {(controls || error) && !color && !index && <div className="standTop">
       <div><small>{moment || song.ref || 'Mode missa'} · {count ? (first+1)+(last>first?'–'+(last+1):'')+' / '+count : 'Faristol'}</small>
         <h3>{song.title}</h3>{note && <p>{note}</p>}{error && <p role="alert">{error}</p>}</div>
       <button onClick={close} disabled={locked && !error}><X/> Surt</button>
@@ -313,6 +327,7 @@ export function Stand({song,following,chords,moment,note,slotId,previous,start,m
             localStorage.setItem('cantus:crop',crop?'0':'1')
             setCrop(!crop);menu(false);tell(crop?'Full sencer':'Marges ajustats')
           }}><Scan/> Marges</button>}
+          {programme && programme.length>1 && <button aria-expanded={index} onClick={()=>showIndex(!index)}><ListMusic/> Índex</button>}
           <button onClick={rehearse}><Headphones/> Assaig</button>
           {landscape && count>1 && <button aria-label="Canvia entre un full i dos" onClick={()=>pair(!dual)}>{dual?<File/>:<BookOpen/>}</button>}
           {sheet && <button onClick={()=>{select(page);pen('#1456b3')}}><PenLine/> Anota</button>}

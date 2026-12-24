@@ -104,6 +104,12 @@ L’APK de depuració serveix per a proves internes. La signatura de distribuci�
 - En horitzontal pots llegir un o dos fulls. Si anotes el segon i gires la tauleta, es conserva aquest full. Les eines d’anotació es poden moure a l’altre extrem de la pantalla.
 - Activa «Només llapis» si Android reconeix el llapis com a tal. Si tens un llapis capacitiu passiu que simula un dit, deixa l’opció desactivada. Les anotacions es desen al dispositiu i corresponen a la versió i al transport de la partitura.
 
+### Preparació de la missa
+
+Cantus mostra la pròxima missa al cançoner i en maqueta les partitures quan fa una estona que ningú toca la pantalla. «A punt sense connexió» indica que tots els fulls són al dispositiu. Des del faristol, toca el centre i obre **Índex** per anar a qualsevol cant.
+
+Si dos dispositius canvien cants o misses diferents, Cantus uneix els canvis. Si han canviat el mateix element, conserva els canvis locals i demana què cal fer.
+
 ### Prova instrumentada d’Android
 
 Fes servir un emulador de proves net, en vertical, amb Android 15 o 16 i WebView. Amb els recursos sincronitzats, des de la carpeta Android executa `./gradlew :app:connectedDebugAndroidTest`. El paquet de prova `cat.cantus.faristol.debug` té dades independents de la versió de distribució.

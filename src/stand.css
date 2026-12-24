@@ -57,7 +57,7 @@
   justify-content:center; border-radius:12px; background:#ffffff12;
 }
 .stand button:active, .stand button[aria-pressed=true] {background:var(--gold);color:var(--deep)}
-.stand button span {width:23px;height:23px;border:2px solid white;border-radius:50%}
+.stand .standBar button span {width:23px;height:23px;border:2px solid white;border-radius:50%}
 @media (max-width:560px) {
   .standBar {gap:3px}
   .stand button {padding:7px;font-size:13px;gap:4px}
@@ -70,3 +70,23 @@
 .appUpdates .btn {padding:8px;white-space:normal;min-height:44px}
 .icon.withUpdate {position:relative}
 .icon.withUpdate::after {content:"";position:absolute;top:3px;right:2px;width:9px;height:9px;background:var(--gold);border-radius:50%;border:2px solid var(--deep)}
+
+.standIndex {
+  position:absolute;inset:0 0 auto;max-height:calc(100% - 150px);overflow:auto;overscroll-behavior:contain;
+  background:#123f36fa;color:white;box-shadow:0 6px 24px #062e2433;
+  padding:max(14px,env(safe-area-inset-top)) 16px 14px;
+}
+.standIndex ol {list-style:none;margin:0 auto;padding:0;display:grid;gap:6px;max-width:760px}
+.standIndex button {width:100%;min-height:58px;justify-content:flex-start;text-align:left;font-size:18px;gap:14px}
+.standIndex b {min-width:28px;text-align:center;color:var(--gold)}
+.standIndex .indexText {min-width:0;overflow-wrap:anywhere}
+.standIndex small {display:block;color:inherit;font-size:13px;opacity:.85}
+.standIndex button[aria-current] {background:var(--gold);color:var(--deep)}
+.standIndex button[aria-current] b {color:inherit}
+
+.nextMass {margin:2px 8px 12px;padding:14px;border-radius:18px;background:var(--wash);color:var(--deep);display:grid;gap:10px}
+.nextMass .about {text-align:left;display:block;height:auto;white-space:normal;overflow-wrap:anywhere;color:inherit}
+.nextMass .about strong {display:block;font-size:17px;margin:2px 0}
+.nextMass small {display:block;font-size:13px}
+.nextMass .btn {min-height:46px;width:100%;justify-content:center}
+.massReady {margin:0 0 12px;font-size:14px;color:var(--muted)}

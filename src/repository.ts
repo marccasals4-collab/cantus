@@ -90,6 +90,25 @@ export function checkpoint(data: Library, revision: string, dirty: boolean) {
   queue = save.catch(() => {})
   return save
 }
+
+// The last shared state, kept only to join offline edits with other devices.
+export function saveBase(data: Library, revision: string) {
+  if (!android) return Promise.resolve()
+  const save = queue.then(async () => {
+    const prefix = new TextEncoder().encode(revision)
+    if (prefix.length > 255) throw Error('Revisió incorrecta.')
+    await seal('base', new Blob([new Uint8Array([prefix.length]), prefix, await archive(data)]))
+  })
+  queue = save.catch(() => {})
+  return save
+}
+async function localBase(revision: string) {
+  const blob = await unseal('base')
+  if (!blob) return
+  const size = new Uint8Array(await blob.slice(0,1).arrayBuffer())[0]
+  if (await blob.slice(1,1+size).text() !== revision) return
+  return restore(blob.slice(1+size), true)
+}
 function parseAuth(raw:string) {
   if (!android || !raw.startsWith('{')) return {token:raw,device:''}
   const {token,device}=JSON.parse(raw)
@@ -152,6 +171,8 @@ export async function resume(raw: string, login = false) {
     const mass = localStorage.getItem('cantus:mass')
     if (mass && snapshot.data.masses.some(m => m.id === mass)) snapshot.data.mass = mass
   }
-  return { ...ops, ...snapshot, fromCache: !!fromCache }
+  // Without a matching base, a conflict is still reported instead of guessed.
+  const base = !snapshot.dirty ? snapshot.data : await localBase(snapshot.revision).catch(() => undefined)
+  return { ...ops, ...snapshot, base, fromCache: !!fromCache }
 }
 export type Session = Awaited<ReturnType<typeof connect>>
