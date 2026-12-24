@@ -13,7 +13,8 @@
     "test:web": "node --experimental-strip-types tests/web.mjs && node --experimental-strip-types tests/longsong.mjs",
     "test:views": "node --experimental-strip-types tests/views.mjs",
     "test:offline": "node --experimental-strip-types tests/offline.mjs",
-    "test:planner": "node --experimental-strip-types tests/planner.mjs"
+    "test:planner": "node --experimental-strip-types tests/planner.mjs",
+    "test:together": "node --experimental-strip-types tests/together.mjs"
   },
   "dependencies": {
     "@capacitor/android": "8.7.1",

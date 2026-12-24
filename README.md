@@ -125,7 +125,7 @@ L’APK de depuració serveix per a proves internes. La signatura de distribuci�
 
 Cantus mostra la pròxima missa al cançoner i en maqueta les partitures quan fa una estona que ningú toca la pantalla. «A punt sense connexió» indica que tots els fulls són al dispositiu. Des del faristol, toca el centre i obre **Índex** per anar a qualsevol cant.
 
-La web i l’aplicació d’Android es compilen amb el mateix codi i comparteixen el faristol, l’índex i la pròxima missa. Per entrar a la web amb la contrasenya cal connexió. Després, amb **Recorda’m durant 30 dies**, la missa queda preparada també al navegador. `npm run test:web` prova la web amb un servei simulat, `npm run test:views` les vistes del faristol i `npm run test:planner` les plantilles i el full de l’assemblea a la web i amb el pont d’Android simulat.
+La web i l’aplicació d’Android es compilen amb el mateix codi i comparteixen el faristol, l’índex i la pròxima missa. Per entrar a la web amb la contrasenya cal connexió. Després, amb **Recorda’m durant 30 dies**, la missa queda preparada també al navegador. `npm run test:web` prova la web amb un servei simulat, `npm run test:views` les vistes del faristol, `npm run test:together` les parts de la 1.4.0 juntes i sense connexió, i `npm run test:planner` les plantilles i el full de l’assemblea a la web i amb el pont d’Android simulat.
 
 Si dos dispositius canvien cants o misses diferents, Cantus uneix els canvis. Si han canviat el mateix element, conserva els canvis locals i demana què cal fer.
 
