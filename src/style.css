@@ -1495,3 +1495,33 @@ audio {
 .editionBox .row {flex-wrap:wrap}
 .scoreWarning {background:#fff4d8;color:#654319;padding:12px;border-radius:10px;line-height:1.45;font-size:.94rem}
 .modal .editionBox label.editionFlag {display:flex;flex-direction:row;align-items:center;justify-content:flex-start;gap:10px}
+.planGroup {padding:14px 14px 4px;font-size:13px;color:#4b7366}
+.planNew {color:var(--green);font-size:13px}
+.slotEmpty strong {color:var(--green);font-weight:500}
+.coverEmpty {display:grid;place-items:center;border:1.5px dashed #a9bbb0;border-radius:9px;color:var(--green)}
+.modal .choiceSearch {margin:0}
+.choices {display:flex;flex-direction:column;overflow:auto;height:min(52dvh,460px)}
+.choices h3 {margin:12px 4px 4px;font-size:13px}
+.choice {text-align:left;justify-content:start;gap:12px;padding:8px 4px;border-radius:9px;min-height:50px;flex-shrink:0}
+.choice:hover {background:#f4f6f1}
+.choice .cover {flex-shrink:0}
+.choice small,.keepSongs small {display:block;margin-top:2px;font-weight:420}
+.keepSongs {display:flex;flex-direction:column;gap:12px}
+.modal .keepSongs .editionFlag {display:flex;flex-direction:row;align-items:center;justify-content:flex-start;gap:12px;font-size:14px;min-height:36px}
+.keepSongs input[type='checkbox'],.sheetSong>input {width:20px;height:20px;flex-shrink:0}
+.keepSongs div.editionFlag {padding-left:32px;color:#6d7a73}
+.sheetSongs {display:flex;flex-direction:column}
+.sheetSong {display:flex;align-items:flex-start;gap:12px;border-top:1px solid var(--border);padding:11px 0}
+.sheetSong>input {margin-top:11px}
+.sheetSong details {flex:1;min-width:0}
+.sheetSong summary {display:flex;align-items:center;gap:8px;cursor:pointer;list-style:none;min-height:42px}
+.sheetSong summary::-webkit-details-marker {display:none}
+.sheetSong details[open] summary svg {transform:rotate(180deg)}
+.sheetSong summary small,.sheetSong summary strong {display:block}
+.sheetSong textarea {margin:10px 0;font-size:16px;line-height:1.4}
+.sheetDoubt {color:#96601b}
+.sheetOwn {color:#4b7366}
+@media (max-width: 940px) {
+  .planGroup {display:none}
+  .planNew {justify-content:center;min-width:150px}
+}

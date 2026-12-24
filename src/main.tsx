@@ -35,6 +35,7 @@ import { backup, download, previousLibrary, parseFile, restore } from './store'
 import { readCollection } from './catalog'
 import { Stand } from './Stand'
 import { nextMass } from './upcoming'
+import { celebrations, placeSong, templates, withoutSong } from './masses'
 import { preparationText, usePreparation } from './prepared'
 import { android, nativeShell, navigation, reading, songMenu } from './device'
 import { useUpdates, Updates } from './Updates'
@@ -44,7 +45,7 @@ import { useShared } from './useShared'
 import { Reader } from './Reader'
 import { dossier, printScore } from './Score'
 import { Cover, Icon, Logo, Modal, Select } from './ui'
-import { Planner, Progressions, MassForm, makeSlot, dateOf, today } from './Sections'
+import { Planner, Progressions, MassForm, dateOf, today } from './Sections'
 import type { Sound } from './audio'
 import './style.css'
 import './android.css'
@@ -129,7 +130,8 @@ function App({ session, leave }: { session: Session; leave: (discardEdits?: bool
   const [singleImport,single] = useState(false)
   const [pendingScores, reviewScores] = useState<Song[]>([])
   const [importErr, report] = useState('')
-  const { songs, masses, selected } = data
+  const { songs, selected } = data
+  const masses = celebrations(data.masses)
   const mass = masses.find((m) => m.id === data.mass) ?? masses[0]
   const upcoming = nextMass(masses, today())
   const planned = tab === 1 ? mass : upcoming
@@ -435,7 +437,7 @@ function App({ session, leave }: { session: Session; leave: (discardEdits?: bool
       ...data,
       songs: next,
       selected: next[0]?.id || '',
-      masses: masses.map((m) => ({ ...m, slots: m.slots.filter((x) => x.songId !== song.id) })),
+      masses: data.masses.map((m) => withoutSong(m, song.id)),
     })
     close()
   }
@@ -994,7 +996,7 @@ function App({ session, leave }: { session: Session; leave: (discardEdits?: bool
                 set({
                   ...data,
                   mass: m.id,
-                  masses: masses.map((x) => (m === x ? { ...m, slots: [...m.slots, makeSlot(song)] } : x)),
+                  masses: data.masses.map((x) => (m === x ? placeSong(m, song) : x)),
                 })
                 notify('Cant afegit a «' + m.name + '»')
                 close()
@@ -1013,9 +1015,10 @@ function App({ session, leave }: { session: Session; leave: (discardEdits?: bool
       {modal === 'new' && (
         <MassForm
           song={song}
+          models={templates(data.masses)}
           cancel={close}
           submit={(m) => {
-            set({ ...data, mass: m.id, masses: [m, ...masses] })
+            set({ ...data, mass: m.id, masses: [m, ...data.masses] })
             notify('Missa creada amb el primer cant')
             close()
           }}
@@ -1116,7 +1119,7 @@ function App({ session, leave }: { session: Session; leave: (discardEdits?: bool
                     'Això substituirà el repertori i les misses de TOTHOM per ' +
                       copy.songs.length +
                       ' cants i ' +
-                      copy.masses.length +
+                      celebrations(copy.masses).length +
                       ' misses?',
                   )
                 ) {
