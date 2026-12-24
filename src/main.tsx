@@ -127,7 +127,7 @@ function App({ session, leave }: { session: Session; leave: () => void }) {
   const [importErr, report] = useState('')
   const { songs, masses, selected } = data
   const mass = masses.find((m) => m.id === data.mass) ?? masses[0]
-  const upcoming = android ? nextMass(masses, today()) : undefined
+  const upcoming = nextMass(masses, today())
   const planned = tab === 1 ? mass : upcoming
   const readiness = preparationText(usePreparation(planned, songs, perform || !!modal || !!busy || showingMenu))
   const entry = slot >= 0 ? mass?.slots[slot] : undefined
@@ -138,11 +138,11 @@ function App({ session, leave }: { session: Session; leave: () => void }) {
     if (mass) localStorage.setItem('cantus:mass', mass.id)
   }, [selected, mass?.id])
   const bookmarkKey = mass && 'cantus:bookmark:' + mass.id
-  const resumeSlot = android && mass
+  const resumeSlot = mass
     ? mass.slots.findIndex(s => s.id === localStorage.getItem(bookmarkKey))
     : -1
   useEffect(() => {
-    if (android && stand && entry) localStorage.setItem(bookmarkKey, entry.id)
+    if (stand && entry) localStorage.setItem(bookmarkKey, entry.id)
   }, [stand, bookmarkKey, entry?.id])
   const groups = [...new Set(songs.map((s) => s.collection).filter((v): v is string => !!v))]
   const instruments = [...new Set(songs.map((s) => s.forces).filter((v): v is string => !!v))]
@@ -316,7 +316,7 @@ function App({ session, leave }: { session: Session; leave: () => void }) {
   function performAt(n: number, chords = true, resumePage = false) {
     setChords(chords)
     startFrom(n < 0 || resumePage ? 'resume' : 'first')
-    displayStand(android && (n>=0 || !!song?.pdf || !!song?.xml))
+    displayStand(n>=0 || !!song?.pdf || !!song?.xml)
     index(n)
     focus(true)
     if (!android) document.documentElement.requestFullscreen?.().catch(() => {})
@@ -639,7 +639,7 @@ function App({ session, leave }: { session: Session; leave: () => void }) {
               }
               perform={perform}
               focus={(chords) => (perform ? exit() : performAt(-1, chords))}
-              stand={android ? chords=>{setChords(chords);startFrom('resume');displayStand(true)} : undefined}
+              stand={chords=>{setChords(chords);startFrom('resume');displayStand(true)}}
               side={side}
               toggleSide={() => narrow ? showDetail(false) : toggle(!side)}
               sound={sound}
@@ -1123,7 +1123,8 @@ function App({ session, leave }: { session: Session; leave: () => void }) {
           <h3>Accés</h3>
           {android ? <p>{session.permanent ? 'Pots obrir el cançoner sense cobertura. En tancar la sessió hauràs de tornar a identificar-te.' : 'Per activar la sessió permanent, torna a entrar amb «Mantén la sessió oberta» activat.'} Els canvis pendents se sincronitzen en recuperar la connexió. La sincronització s’atura durant el mode missa.</p> : <p>
             Cal connexió per entrar i desar canvis. Pots continuar llegint les partitures ja obertes si perds
-            la connexió. Cada sessió dura un màxim de 10 hores.
+            la connexió. Cada sessió dura un màxim de 10 hores. Les anotacions del faristol es desen
+            només en aquest navegador.
           </p>}
           {install && (
             <button
@@ -1138,8 +1139,9 @@ function App({ session, leave }: { session: Session; leave: () => void }) {
           )}
           <h3>Dreceres</h3>
           <p>
-            Fes clic a la partitura per saltar a una nota. L’espai inicia o pausa l’assaig. Les fletxes
-            canvien de compàs o de cant durant la missa. Esc surt del mode missa.
+            Fes clic a la partitura per saltar a una nota. L’espai inicia o pausa l’assaig i les fletxes
+            canvien de compàs. Al faristol, l’espai, les fletxes i AvPàg i RePàg giren full. Esc mostra les
+            eines i, si el tornes a prémer, surt del mode missa.
           </p>
         </Modal>
       )}

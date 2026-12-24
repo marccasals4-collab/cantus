@@ -201,11 +201,11 @@ export function useShared(session: Session, paused: boolean, leave: () => void, 
   }
   useEffect(()=>{
     if (paused || performing) return
+    if (sync.revoked || Date.now()>=session.expiry) { leave(); return }
     if (!android) {
       if (sync.dirty && !sync.conflict) void flush()
       return
     }
-    if (sync.revoked || Date.now()>=session.expiry) { leave(); return }
     const timer=setTimeout(()=>{if(sync.dirty) void flush(); else void refresh()},350)
     return ()=>clearTimeout(timer)
   },[paused,performing])
