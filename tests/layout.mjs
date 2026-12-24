@@ -82,7 +82,7 @@ try {
   // A long recited text starts a new system instead of becoming tiny.
   const recited = 'Aquest text de prova és molt llarg i es recita tot sobre una sola nota'
   const reciting = await draw(score(four, [bar(), bar(), bar(), bar(), bar(), bar(recited), bar()]), 900)
-  assert.ok(reciting.lyrics.every((t) => t.size > 14), JSON.stringify(reciting.lyrics.map((t) => t.size)))
+  assert.ok(reciting.lyrics.every((t) => t.size >= 16), JSON.stringify(reciting.lyrics.map((t) => t.size)))
 
   // Symbols missing from the PDF fonts keep their size.
   const pages = await p.evaluate(async (xml) => {
