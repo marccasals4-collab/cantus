@@ -11,9 +11,9 @@ type Stop = { rank: Rank; gain: number }
 const urls: Record<Rank, string> = { cant: cantUrl, dolc: dolcUrl, bordo: bordoUrl, ple: pleUrl }
 // Combinació de registres de cada mà. La melodia sobresurt sense tapar el cor.
 const registration: Record<OrganVoice, { right: Stop; left: Stop; room: number }> = {
-  'Orgue litúrgic': { right: { rank: 'cant', gain: 0.062 }, left: { rank: 'bordo', gain: 0.036 }, room: 0.11 },
-  'Orgue suau': { right: { rank: 'dolc', gain: 0.058 }, left: { rank: 'bordo', gain: 0.036 }, room: 0.13 },
-  'Orgue ple': { right: { rank: 'ple', gain: 0.062 }, left: { rank: 'ple', gain: 0.034 }, room: 0.11 },
+  'Orgue litúrgic': { right: { rank: 'cant', gain: 0.062 }, left: { rank: 'bordo', gain: 0.036 }, room: 0.24 },
+  'Orgue suau': { right: { rank: 'dolc', gain: 0.058 }, left: { rank: 'bordo', gain: 0.036 }, room: 0.27 },
+  'Orgue ple': { right: { rank: 'ple', gain: 0.062 }, left: { rank: 'ple', gain: 0.034 }, room: 0.24 },
 }
 
 export function createOrgan(ctx: BaseAudioContext) {
