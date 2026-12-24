@@ -5,7 +5,7 @@ import { Scan, Maximize } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, Headphones, LockKeyhole, LockKeyholeOpen, PenLine, Undo2, X, Check, BookOpen, File, ArrowUpToLine, ArrowDownToLine, ListMusic } from 'lucide-react'
 import worker from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'
-import type { PDFDocumentProxy } from 'pdfjs-dist'
+import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist'
 import type { Song } from './music'
 import { sheetFile } from './prepared'
 import { seal, unseal } from './vault'
@@ -13,7 +13,7 @@ import { pedal, tapZone, targetPage, type Direction } from './turns'
 import './stand.css'
 
 type Stroke = { color: string; path: string }
-type Sheet = { doc: PDFDocumentProxy; key: string; trim: boolean }
+type Sheet = { doc: PDFDocumentProxy; pages: Promise<PDFPageProxy>[]; key: string; trim: boolean }
 type Props = {
   song: Song
   following?: Song
@@ -43,7 +43,11 @@ async function openSheet(song: Song, chords: boolean): Promise<Sheet> {
   const key = ['ink1',song.id,fingerprint,song.shift,chords].join('/')
   const file = await sheetFile(song, chords)
   const doc = await pdfjs.getDocument({data: await file.arrayBuffer(), isEvalSupported:false}).promise
-  return {doc, key, trim: !!song.xml}
+  // PDF.js 5.4 shares the page count between open documents, so the pages must be
+  // requested before the next song is loaded. Drawing them is still left for later.
+  const pages = Array.from({length:doc.numPages},(_,i)=>doc.getPage(i+1))
+  for (const page of pages) page.catch(()=>{})
+  return {doc, pages, key, trim: !!song.xml}
 }
 
 let inkQueue = Promise.resolve()
@@ -76,7 +80,7 @@ function Leaf({crop,sheet, num, color, penOnly, visible, failure, undo, selected
     let cancel: (()=>void) | undefined
     const parent = host.current!
     async function paint() {
-      const page = await sheet.doc.getPage(num+1)
+      const page = await sheet.pages[num]
       if (disposed) return
       const basic = page.getViewport({scale:1})
       const viewport = page.getViewport({scale: Math.min(2100/basic.width, Math.sqrt(3900000/basic.width/basic.height))})
