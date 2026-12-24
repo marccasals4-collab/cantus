@@ -10,6 +10,16 @@ Cançoner litúrgic interactiu i assistent musical per a organistes. Aplicació 
 4. A **Misses**, crea una celebració i afegeix els cants. Pots moure’ls, repetir-los i anotar les estrofes. **Dossier PDF** obre el diàleg d’impressió. Tria A4, desactiva les capçaleres del navegador i escull Desar en PDF. En **Mode missa**, passa de cant amb les fletxes i de pàgina amb Av Pàg i Re Pàg. La pantalla completa i el bloqueig del repòs depenen del navegador.
 5. A **Progressions**, tria una cadència o un enllaç, la tònica, el mode i el tempo. Selecciona els acords per veure la posició de les notes al teclat.
 
+## Plantilles de missa
+
+Una missa nova parteix d’una **plantilla** amb els moments en ordre. Toca cada moment buit per triar-hi un cant: surten primer els que hi corresponen. El mode missa i el dossier se salten els moments buits. **Desa com a plantilla** guarda l’estructura d’una missa i, si vols, els cants que es repeteixen cada setmana. Les plantilles són a la llista de **Misses** i se’n poden canviar els moments, l’ordre i els cants.
+
+Les plantilles es desen dins de la llista `masses` del repertori compartit, amb `template: true` i una data passada. Els moments sense cant van a `gaps`, amb la posició (`at`) entre els cants. Així `slots` només apunta a cants existents i el servidor i les versions anteriors continuen obrint el fitxer. Una versió anterior a la 1.4 mostra les plantilles com a misses i perd els moments buits si n’edita el nom.
+
+## Full per a l’assemblea
+
+A la missa, **Full per a l’assemblea** genera un PDF A4 a dues columnes només amb la lletra. El text surt dels MusicXML, amb les estrofes escrites sota la partitura. Repassa’l abans d’imprimir, sobretot on diu «Revisa la lletra». Les correccions es desen al camp `lyrics` del cant i serveixen per a les misses següents. Per als cants que només tenen PDF, cal escriure o enganxar la lletra una vegada.
+
 ## Descarrega una partitura
 
 Obre un cant i prem **PDF** al costat del títol. Cantus genera un A4 amb la referència, el títol, l’autoria i els números de pàgina. Per als MusicXML respecta la tonalitat de treball i el botó **Acords**, manté els pentagrames de cada sistema junts i distribueix els blocs llargs de lletra en columnes. El zoom de pantalla no afecta la descàrrega. Per als PDF importats, emmarca les pàgines amb la capçalera del cant. L’original continua disponible a **Opcions del cant**.
@@ -115,7 +125,7 @@ L’APK de depuració serveix per a proves internes. La signatura de distribuci�
 
 Cantus mostra la pròxima missa al cançoner i en maqueta les partitures quan fa una estona que ningú toca la pantalla. «A punt sense connexió» indica que tots els fulls són al dispositiu. Des del faristol, toca el centre i obre **Índex** per anar a qualsevol cant.
 
-La web i l’aplicació d’Android es compilen amb el mateix codi i comparteixen el faristol, l’índex i la pròxima missa. La web necessita connexió per entrar i no desa la missa al dispositiu. `npm run test:web` prova la web amb un servei simulat i `npm run test:views` prova les vistes del faristol.
+La web i l’aplicació d’Android es compilen amb el mateix codi i comparteixen el faristol, l’índex i la pròxima missa. Per entrar a la web amb la contrasenya cal connexió. Després, amb **Recorda’m durant 30 dies**, la missa queda preparada també al navegador. `npm run test:web` prova la web amb un servei simulat, `npm run test:views` les vistes del faristol i `npm run test:planner` les plantilles i el full de l’assemblea a la web i amb el pont d’Android simulat.
 
 Si dos dispositius canvien cants o misses diferents, Cantus uneix els canvis. Si han canviat el mateix element, conserva els canvis locals i demana què cal fer.
 
