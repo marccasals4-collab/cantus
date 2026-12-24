@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useReaderPinch } from './gestures'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   ChevronDown,
   ChevronLeft,
@@ -24,7 +25,9 @@ import {
   PanelLeftOpen,
   PanelLeftClose,
 } from 'lucide-react'
-import { barAt, keyLabel, readScore, type Song } from './music'
+import { barAt, documentOf, keyLabel, readScore, type Song } from './music'
+import { barOrder, readPlan, unfold } from './route'
+import { android } from './device'
 import { Score } from './Score'
 import { Icon, Modal, Step, Select } from './ui'
 import { clock, usePlayer, type Hands, type Sound } from './audio'
@@ -47,7 +50,8 @@ type Props = {
   pdf: (chords: boolean) => Promise<void>
   print: (chords: boolean) => void
   perform: boolean
-  focus: () => void
+  focus: (chords?: boolean) => void
+  stand?: (chords:boolean)=>void
   side: boolean
   toggleSide: () => void
   sequence?: {
@@ -71,6 +75,7 @@ export function Reader({
   pdf,
   perform,
   focus,
+  stand,
   side,
   toggleSide,
   sequence,
@@ -87,9 +92,19 @@ export function Reader({
   const [loop, setLoop] = useState(false),
     [range, setRange] = useState([1, p?.bars.length || 1])
   const scroll = useRef<HTMLDivElement>(null)
+  useReaderPinch(scroll,zoom,setZoom)
+  // La repetició d’un fragment triat segueix sempre l’ordre escrit.
+  const full = useMemo(() => {
+    if (!song.xml || !p) return
+    const order = barOrder(readPlan(documentOf(song.xml)))
+    return order.length === p.bars.length && order.every((b, i) => b === i) ? undefined : unfold(p, order)
+  }, [song.xml, p])
+  const [repeats, setRepeats] = useState(() => localStorage.getItem('cantus:repeats') !== 'no')
+  const route = repeats && !loop ? full : undefined
+  const length = route?.end ?? p?.end ?? 0
   const player = usePlayer(
-    p?.tones || none,
-    p?.end || 0,
+    route?.tones || p?.tones || none,
+    length,
     song.bpm,
     song.shift,
     hands,
@@ -97,18 +112,38 @@ export function Reader({
     volume,
     p && loop ? [p.bars[range[0] - 1], p.bars[range[1]] ?? p.end] : undefined,
   )
-  const { playing, toggle, seek, pos } = player,
+  const { playing, toggle } = player,
+    pos = route ? route.written(player.pos) : player.pos,
     bar = p ? barAt(p.bars, pos) : 0
+  const step = route ? barAt(route.starts, player.pos) : bar
+  const turn = route ? route.order.slice(0, step + 1).filter((b) => b === route.order[step]).length : 1
+  // «seek» rep temps escrit. El reproductor avança pel temps tocat.
+  const heard = useRef({ route, pos })
+  const seek = (t: number) => {
+    heard.current.pos = t
+    player.seek(route ? route.played(t, player.pos) : t)
+  }
+  useLayoutEffect(() => {
+    if (heard.current.route !== route) seek(Math.min(heard.current.pos, p?.end ?? 0))
+    heard.current.route = route
+  }, [route])
+  if (heard.current.route === route) heard.current.pos = pos
   const bpm = (n: number) => change({ ...song, bpm: Math.max(25, Math.min(240, n)) })
   const jump = (n: number) => {
     if (!p) return
+    if (route) {
+      player.seek(route.starts[Math.max(0, Math.min(route.starts.length - 1, step + n))])
+      return showCursor()
+    }
     const target = Math.max(0, Math.min(p.bars.length - 1, bar + n))
     if (loop && (target < range[0] - 1 || target > range[1] - 1)) setLoop(false)
     seek(p.bars[target])
+    showCursor()
+  }
+  const showCursor = () =>
     requestAnimationFrame(() =>
       scroll.current?.querySelector('.cursor')?.scrollIntoView({ block: 'nearest' }),
     )
-  }
   useEffect(() => {
     function key(e: KeyboardEvent) {
       if (
@@ -140,6 +175,7 @@ export function Reader({
   const close = () => setPanel('')
   const wasMobile = useRef(innerWidth <= 800)
   useEffect(() => {
+    if (android) return
     const resize = () => {
       const mobile = innerWidth <= 800
       if (mobile !== wasMobile.current) {
@@ -155,13 +191,14 @@ export function Reader({
     <main className={'reader' + (perform ? ' performing' : '')}>
       {perform ? (
         <div className="performanceTop row">
-          <Icon title="Surt del mode missa" onClick={focus}>
+          <Icon title="Surt del mode missa" onClick={()=>focus()}>
             <X />
           </Icon>
           <div className="grow">
             <small>{sequence?.title || song.moment}</small>
             <h3>{song.title}</h3>
           </div>
+          {stand && <Icon title="Faristol" onClick={()=>stand(chords)}><Maximize2 /></Icon>}
           {p && <strong>{keyLabel(p, song.shift)}</strong>}
           <Icon title="Allunya" onClick={() => setZoom(Math.max(60, zoom - 10))}>
             <ZoomOut />
@@ -214,7 +251,7 @@ export function Reader({
                 <ListPlus />
                 <span>Afegeix a missa</span>
               </button>
-              <button className="btn primary" title="Mode missa" onClick={focus}>
+              <button className="btn primary" title="Mode missa" onClick={()=>focus(chords)}>
                 <Maximize2 />
                 <span>Mode missa</span>
               </button>
@@ -297,7 +334,7 @@ export function Reader({
       )}
       {player.loading && (
         <div role="status" className="toast">
-          Carregant l’orgue de tubs…
+          Preparant l’orgue…
         </div>
       )}
       <div className="sheetScroll" ref={scroll}>
@@ -341,25 +378,29 @@ export function Reader({
           </div>
           <div className="progress grow">
             <div className="row">
-              <small>{clock((pos * 60) / song.bpm)}</small>
+              <small>{clock((player.pos * 60) / song.bpm)}</small>
               <button onClick={() => setPanel('Compassos')}>
                 Compàs {bar + 1} de {p.bars.length}
+                {turn > 1 && ' · vegada ' + turn}
               </button>
-              <small>{clock((end * 60) / song.bpm)}</small>
+              <small>{clock((length * 60) / song.bpm)}</small>
             </div>
             <input
               aria-label="Posició"
               type="range"
               min="0"
-              max={end}
+              max={length}
               step=".01"
-              value={pos}
+              value={player.pos}
               style={{
-                background: 'linear-gradient(to right,var(--green) ' + (100 * pos) / end + '%,#dce2dd 0)',
+                background: 'linear-gradient(to right,var(--green) ' + (100 * player.pos) / length + '%,#dce2dd 0)',
               }}
               onChange={(e) => {
-                setLoop(false)
-                seek(+e.target.value)
+                // Dins d’un fragment, la barra marca temps escrit.
+                if (loop) {
+                  setLoop(false)
+                  seek(+e.target.value)
+                } else player.seek(+e.target.value)
               }}
             />
           </div>
@@ -379,6 +420,30 @@ export function Reader({
               <span>{hands}</span>
               <ChevronDown />
             </button>
+            {full && (
+              <button
+                aria-label="Fes les repeticions"
+                aria-pressed={!!route}
+                title={
+                  route
+                    ? 'Es fan les repeticions, les voltes, D.C. i D.S. Prem per tocar-ho un sol cop.'
+                    : 'Es toca un sol cop, tal com està escrit. Prem per fer les repeticions.'
+                }
+                className={'ctl row repeats' + (route ? ' active' : '')}
+                onClick={() => {
+                  localStorage.setItem('cantus:repeats', route ? 'no' : 'si')
+                  setRepeats(!route)
+                  if (!route) setLoop(false)
+                }}
+              >
+                <svg viewBox="0 0 16 16" aria-hidden="true">
+                  <path d="M12 2h3v12h-3zM9 2h1v12H9z" />
+                  <circle cx="5.5" cy="6" r="1.4" />
+                  <circle cx="5.5" cy="10" r="1.4" />
+                </svg>
+                <span>{route ? 'Amb repeticions' : 'Sense repeticions'}</span>
+              </button>
+            )}
             <Icon
               title="Repeteix compassos"
               className={loop ? 'active' : ''}
@@ -438,10 +503,11 @@ export function Reader({
               {sound !== 'Piano' && (
                 <small>
                   {sound === 'Orgue litúrgic'
-                    ? 'Orgue de tubs amb la melodia destacada i els acords més suaus.'
+                    ? 'Principal i flauta de 8′ a la melodia, amb bordó de 8′ als acords.'
                     : sound === 'Orgue suau'
-                      ? 'Registre dolç per a salms i acompanyament del cant.'
-                      : 'Registre brillant per a entrades i finals solemnes.'}
+                      ? 'Flauta i bordó de 8′, per a salms i acompanyament del cant.'
+                      : 'Principals de 8′ i 4′ amb octaví de 2′, per a entrades i finals solemnes.'}{' '}
+                  Enregistraments de tubs reals de Lars Palo (CC BY-SA 2.5).
                 </small>
               )}
             </>

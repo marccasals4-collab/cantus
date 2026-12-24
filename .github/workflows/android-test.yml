@@ -1,0 +1,129 @@
+name: Cantus · Proves Android
+
+on:
+  push:
+    branches: [android/faristol]
+    tags: ['android-v*']
+    paths:
+      - 'scripts/*.sh'
+      - 'public/**'
+      - 'index.html'
+      - 'offline.mjs'
+      - 'tsconfig.json'
+      - 'android/**'
+      - 'src/**'
+      - 'tests/**'
+      - 'package*.json'
+      - 'capacitor.config.json'
+      - '.github/workflows/android-test.yml'
+  pull_request:
+    branches: [android/faristol]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cantus-android-test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  faristol:
+    runs-on: ubuntu-latest
+    timeout-minutes: 22
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [35, 36]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Compila la interfície i comprova les proves unitàries
+        run: |
+          code=10400
+          if [[ $GITHUB_REF_TYPE == tag ]]; then
+            code=$(node --experimental-strip-types --input-type=module -e '
+              import {versionCode} from "./src/releases.ts"
+              const code = versionCode(process.env.GITHUB_REF_NAME.replace(/^android-v/,""))
+              if (!code) process.exit(1)
+              console.log(code)
+            ')
+          fi
+          echo "CANTUS_VERSION_CODE=$code" >> "$GITHUB_ENV"
+          npm ci
+          npm test
+          npm run build
+          npx cap sync android
+      - name: Prepara la tauleta de prova
+        run: |
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avds"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          image="system-images;android-${{ matrix.api }};google_apis;x86_64"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" "platform-tools" "emulator" "$image" >/dev/null
+          "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --name cantus --path "$ANDROID_AVD_HOME/cantus.avd" --package "$image" --force <<< "no"
+          cat >> "$ANDROID_AVD_HOME/cantus.avd/config.ini" <<'CONFIG'
+          hw.lcd.width=1000
+          hw.lcd.height=1600
+          hw.lcd.density=160
+          hw.keyboard=yes
+          CONFIG
+          sudo chgrp "$(id -gn)" /dev/kvm
+          sudo chmod g+rw /dev/kvm
+      - name: Compila els paquets de distribució i de proves
+        working-directory: android
+        run: ./gradlew -PcantusTestRelease :app:assembleRelease :app:assembleReleaseAndroidTest
+      - name: Conserva l’APK sense signar per a la signatura fora de GitHub
+        if: matrix.api == 36
+        uses: actions/upload-artifact@v4
+        with:
+          name: cantus-unsigned-${{ github.sha }}
+          path: android/app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+          retention-days: 7
+      - name: Prova la lectura i l’actualització a l’API ${{ matrix.api }}
+        working-directory: android
+        run: |
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          "$ANDROID_HOME/emulator/emulator" -avd cantus -no-window -no-snapshot -no-boot-anim -no-audio -no-metrics -gpu swiftshader -accel on > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          trap 'adb emu kill || true' EXIT
+          timeout 300 bash -c 'until adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do sleep 3; done' || {
+            tail -40 "$RUNNER_TEMP/emulator.log"
+            exit 1
+          }
+          # A new emulator can show a system tutorial above the full-screen reader.
+          adb shell settings put secure immersive_mode_confirmations confirmed
+          adb shell settings put secure show_ime_with_hard_keyboard 0
+          adb shell settings put system screen_off_timeout 1800000
+          adb shell svc power stayon true
+          adb shell input keyevent KEYCODE_WAKEUP
+          adb shell wm dismiss-keyguard
+          adb shell svc wifi disable
+          adb shell cmd connectivity airplane-mode enable
+          if [[ ${{ matrix.api }} == 35 ]]; then
+            adb shell wm size 720x1600
+            adb shell wm density 300
+            adb shell settings put secure show_ime_with_hard_keyboard 1
+            sleep 3
+          fi
+          ../scripts/test-android-update.sh || {
+            adb logcat -d -b crash -t 90
+            exit 1
+          }
+      - name: Revisa les pantalles de la sessió simulada
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cantus-ui-${{ matrix.api }}
+          path: ${{ runner.temp }}/screens/check-*.png
+          if-no-files-found: ignore
+          retention-days: 1

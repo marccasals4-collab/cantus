@@ -5,6 +5,8 @@ import {
   CalendarDays,
   Copy,
   FileDown,
+  FileText,
+  LayoutTemplate,
   Maximize2,
   Pencil,
   Play,
@@ -13,49 +15,57 @@ import {
   X,
   Pause,
 } from 'lucide-react'
-import { keyNames, mod, moments, uid, type Library, type Mass, type Song, type Slot } from './music'
+import { keyNames, mod, moments, type Library, type Mass, type Song, type Slot } from './music'
 import { generate, patterns } from './harmony'
 import { usePlayer, type Sound } from './audio'
 import { Modal, Icon, Select, Step, Cover } from './ui'
 import { sounds } from './Reader'
+import {
+  blankRow, celebrations, copyMass, massFrom, placeSong, rowsOf, templates, usualTemplate, withRows,
+} from './masses'
+import { SongChoice, TemplateForm } from './Templates'
+import { AssemblySheet } from './AssemblySheet'
 export const today = () =>
   new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10)
 export const dateOf = (d: string) =>
   d
     ? new Date(d + 'T12:00:00').toLocaleDateString('ca', { day: 'numeric', month: 'long', year: 'numeric' })
     : ''
-export function makeSlot(s: Song): Slot {
-  return { id: uid(), songId: s.id, moment: s.moment, note: '' }
-}
 export function MassForm({
   mass,
   submit,
   cancel,
   song,
+  models = [],
+  model,
 }: {
   mass?: Mass
   submit: (m: Mass) => void
   cancel: () => void
   song?: Song
+  /** The templates offered for a new mass. */
+  models?: Mass[]
+  model?: string
 }) {
   const [name, setName] = useState(mass?.name || ''),
-    [date, setDate] = useState(mass?.date || today())
+    [date, setDate] = useState(mass?.date || today()),
+    // Start from the own template. The usual order is there for the first time.
+    [structure, setStructure] = useState(model || models[0]?.id || 'usual')
+  function create() {
+    const from = structure === 'usual' ? usualTemplate() : models.find((m) => m.id === structure)
+    const created = massFrom(from, name.trim(), date)
+    return song ? placeSong(created, song) : created
+  }
   return (
-    <Modal title={mass ? 'Edita la missa' : 'Nova missa'} onClose={cancel}>
+    <Modal title={mass?.template ? 'Edita la plantilla' : mass ? 'Edita la missa' : 'Nova missa'} onClose={cancel}>
       <form
         onSubmit={(e) => {
           e.preventDefault()
-          if (name.trim())
-            submit({
-              name: name.trim(),
-              date,
-              id: mass?.id || uid(),
-              slots: mass?.slots || (song ? [makeSlot(song)] : []),
-            })
+          if (name.trim()) submit(mass ? { ...mass, name: name.trim(), date } : create())
         }}
       >
         <label>
-          Nom de la celebració
+          {mass?.template ? 'Nom de la plantilla' : 'Nom de la celebració'}
           <input
             required
             autoFocus
@@ -64,10 +74,18 @@ export function MassForm({
             placeholder="Missa de diumenge"
           />
         </label>
-        <label>
+        {!mass?.template && <label>
           Data
           <input type="date" required value={date} onChange={(e) => setDate(e.target.value)} />
-        </label>
+        </label>}
+        {!mass && <label>
+          Plantilla
+          <select aria-label="Plantilla" value={structure} onChange={(e) => setStructure(e.target.value)}>
+            {models.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+            <option value="usual">Estructura habitual de Cantus</option>
+            <option value="">Sense plantilla</option>
+          </select>
+        </label>}
         {song && <small>Hi afegirem «{song.title}».</small>}
         <button className="btn primary" disabled={!name.trim()}>
           {mass ? 'Desa els canvis' : 'Crea la missa'}
@@ -80,34 +98,46 @@ export function Planner({
   data,
   set,
   start,
+  resumeSlot,
+  resume,
   print,
+  ready,
 }: {
   data: Library
   set: (d: Library) => void
   start: (i: number) => void
+  resumeSlot: number
+  resume: () => void
   print: () => void
+  ready: string
 }) {
   const [modal, open] = useState(''),
-    [songId, choose] = useState(data.selected || data.songs[0]?.id),
-    [slot, setSlot] = useState<Slot>()
-  const mass = data.masses.find((m) => m.id === data.mass) ?? data.masses[0]
-  const song = data.songs.find((s) => s.id === songId)
+    [slot, setSlot] = useState<Slot>(),
+    [templateId, showTemplate] = useState('')
+  const planned = celebrations(data.masses), models = templates(data.masses)
+  const template = models.find((m) => m.id === templateId) ?? (planned.length ? undefined : models[0])
+  const mass = template ?? planned.find((m) => m.id === data.mass) ?? planned[0]
+  const rows = mass ? rowsOf(mass) : []
+  const missing = rows.filter((r) => !r.songId).length
   const close = () => open('')
   function save(m: Mass) {
+    showTemplate(m.template ? m.id : '')
     set({
       ...data,
-      mass: m.id,
+      mass: m.template ? data.mass : m.id,
       masses: data.masses.some((x) => x.id === m.id)
         ? data.masses.map((x) => (x.id === m.id ? m : x))
         : [m, ...data.masses],
     })
     close()
   }
-  function update(slots: Slot[]) {
-    save({ ...mass, slots })
+  function update(next: Slot[]) {
+    save(withRows(mass, next))
   }
+  const put = (row: Slot) =>
+    update(rows.some((r) => r.id === row.id) ? rows.map((r) => (r.id === row.id ? row : r)) : [...rows, row])
   function move(i: number, n: number) {
-    const arr = mass.slots.slice()
+    const arr = rows.slice()
     arr.splice(i + n, 0, ...arr.splice(i, 1))
     update(arr)
   }
@@ -134,11 +164,14 @@ export function Planner({
         ) : (
           <div className="plans">
             <aside className="box">
-              {data.masses.map((m) => (
+              {planned.map((m) => (
                 <button
                   key={m.id}
                   className={'plan ' + (mass.id === m.id ? 'active' : '')}
-                  onClick={() => set({ ...data, mass: m.id })}
+                  onClick={() => {
+                    showTemplate('')
+                    set({ ...data, mass: m.id })
+                  }}
                 >
                   <strong>{m.name}</strong>
                   <small>
@@ -146,28 +179,45 @@ export function Planner({
                   </small>
                 </button>
               ))}
+              <h3 className="planGroup">Plantilles</h3>
+              {models.map((m) => (
+                <button
+                  key={m.id}
+                  className={'plan ' + (mass.id === m.id ? 'active' : '')}
+                  onClick={() => showTemplate(m.id)}
+                >
+                  <strong>{m.name}</strong>
+                  <small>Plantilla · {rowsOf(m).length} moments</small>
+                </button>
+              ))}
+              <button className="plan planNew" onClick={() => save(usualTemplate())}>
+                <span className="row"><Plus /> Nova plantilla</span>
+              </button>
             </aside>
             <section className="box planBody">
               <div className="row">
                 <div className="grow">
-                  <small>{dateOf(mass.date)}</small>
+                  <small>{template ? 'Plantilla' : dateOf(mass.date)}</small>
                   <h2>{mass.name}</h2>
                 </div>
-                <Icon title="Edita la missa" onClick={() => open('edit')}>
+                <Icon title={template ? 'Edita la plantilla' : 'Edita la missa'} onClick={() => open('edit')}>
                   <Pencil />
                 </Icon>
                 <Icon
-                  title="Duplica la missa"
-                  onClick={() => save({ ...mass, id: uid(), name: mass.name + ' (còpia)' })}
+                  title={template ? 'Duplica la plantilla' : 'Duplica la missa'}
+                  onClick={() => save(copyMass(mass, { name: mass.name + ' (còpia)' }))}
                 >
                   <Copy />
                 </Icon>
                 <Icon
-                  title="Elimina la missa"
+                  title={template ? 'Elimina la plantilla' : 'Elimina la missa'}
                   onClick={() => {
-                    if (confirm('Vols eliminar aquesta missa? Es conservaran els cants.')) {
+                    if (confirm(template
+                      ? 'Vols eliminar aquesta plantilla? Les misses que ja has preparat es conservaran.'
+                      : 'Vols eliminar aquesta missa? Es conservaran els cants.')) {
                       const masses = data.masses.filter((m) => m !== mass)
-                      set({ ...data, masses, mass: masses[0]?.id || '' })
+                      showTemplate('')
+                      set({ ...data, masses, mass: template ? data.mass : celebrations(masses)[0]?.id || '' })
                     }
                   }}
                 >
@@ -179,38 +229,76 @@ export function Planner({
                   <Plus />
                   Afegeix un cant
                 </button>
-                <button className="btn pale" disabled={!mass.slots.length} onClick={print}>
-                  <FileDown />
-                  Dossier PDF
+                <button className="btn pale" onClick={() => {
+                  setSlot(blankRow('Entrada'))
+                  open('slot')
+                }}>
+                  <Plus />
+                  Afegeix un moment
                 </button>
-                <button className="btn primary" disabled={!mass.slots.length} onClick={() => start(0)}>
-                  <Maximize2 />
-                  Mode missa
-                </button>
+                {template ? (
+                  <button className="btn primary" onClick={() => open('new')}>
+                    <CalendarDays />
+                    Prepara una missa
+                  </button>
+                ) : <>
+                  <button className="btn pale" disabled={!mass.slots.length} onClick={print}>
+                    <FileDown />
+                    Dossier PDF
+                  </button>
+                  <button className="btn pale" disabled={!mass.slots.length} onClick={() => open('sheet')}>
+                    <FileText />
+                    Full per a l’assemblea
+                  </button>
+                  <button className="btn pale" disabled={!rows.length} onClick={() => open('template')}>
+                    <LayoutTemplate />
+                    Desa com a plantilla
+                  </button>
+                  <button className="btn primary" disabled={!mass.slots.length} onClick={() => start(0)}>
+                    <Maximize2 />
+                    Mode missa
+                  </button>
+                </>}
               </div>
-              {!mass.slots.length && (
+              {!template && !!missing && (
+                <p className="massReady" role="status">
+                  {missing === 1 ? 'Falta triar 1 cant.' : 'Falta triar ' + missing + ' cants.'} El mode missa se salta els moments buits.
+                </p>
+              )}
+              {!template && ready && !!mass.slots.length && <p className="massReady" role="status">{ready}</p>}
+              {!template && resumeSlot >= 0 && (
+                <button className="btn pale resumeMass" onClick={resume}>
+                  Reprèn el cant {resumeSlot + 1} · {data.songs.find(s => s.id === mass.slots[resumeSlot].songId)?.title}
+                </button>
+              )}
+              {!rows.length && (
                 <p>
                   {data.songs.length
                     ? 'Afegeix el primer cant de la missa.'
                     : 'Importa un cant al cançoner per començar.'}
                 </p>
               )}
-              {mass.slots.map((x, i) => {
-                const s = data.songs.find((a) => a.id === x.songId)!
+              {rows.map((x, i) => {
+                const s = data.songs.find((a) => a.id === x.songId)
+                const pick = () => {
+                  setSlot(x)
+                  open('song')
+                }
                 return (
-                  <div className="row slot" key={x.id}>
-                    <button className="row grow" onClick={() => start(i)}>
-                      <Cover i={s.art} />
+                  <div className={'row slot' + (s ? '' : ' slotEmpty')} key={x.id}>
+                    <button className="row grow" disabled={!s && !data.songs.length}
+                      onClick={() => (s && !template ? start(mass.slots.indexOf(x)) : pick())}>
+                      {s ? <Cover i={s.art} /> : <span className="cover coverEmpty"><Plus /></span>}
                       <div>
                         <small>{x.moment}</small>
-                        <strong>{s.title}</strong>
+                        <strong>{s ? s.title : template ? 'Es tria a cada missa' : 'Tria un cant'}</strong>
                         {x.note && <small>{x.note}</small>}
                       </div>
                     </button>
                     <Icon title="Mou amunt" disabled={!i} onClick={() => move(i, -1)}>
                       <ArrowUp />
                     </Icon>
-                    <Icon title="Mou avall" disabled={i === mass.slots.length - 1} onClick={() => move(i, 1)}>
+                    <Icon title="Mou avall" disabled={i === rows.length - 1} onClick={() => move(i, 1)}>
                       <ArrowDown />
                     </Icon>
                     <Icon
@@ -222,7 +310,7 @@ export function Planner({
                     >
                       <Pencil />
                     </Icon>
-                    <Icon title="Treu de la missa" onClick={() => update(mass.slots.filter((a) => a !== x))}>
+                    <Icon title={template ? 'Treu de la plantilla' : 'Treu de la missa'} onClick={() => update(rows.filter((a) => a !== x))}>
                       <X />
                     </Icon>
                   </div>
@@ -232,34 +320,28 @@ export function Planner({
           </div>
         )}
         {(modal === 'new' || modal === 'edit') && (
-          <MassForm mass={modal === 'edit' ? mass : undefined} cancel={close} submit={save} />
+          <MassForm mass={modal === 'edit' ? mass : undefined} models={models} model={template?.id} cancel={close} submit={save} />
+        )}
+        {modal === 'template' && (
+          <TemplateForm mass={mass} songs={data.songs} cancel={close} submit={save} />
+        )}
+        {modal === 'sheet' && (
+          <AssemblySheet mass={mass} date={dateOf(mass.date)} songs={data.songs} close={close}
+            change={(songs) => set({ ...data, songs })} />
+        )}
+        {modal === 'song' && slot && (
+          <SongChoice songs={data.songs} moment={slot.moment} title={'Tria el cant · ' + slot.moment} close={close}
+            choose={(s) => put({ ...slot, songId: s.id })} />
         )}
         {modal === 'add' && (
-          <Modal title="Afegeix un cant" onClose={close}>
-            <label>
-              Cant
-              <select value={songId} onChange={(e) => choose(e.target.value)}>
-                {data.songs.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.title} · {s.moment}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <button
-              className="btn primary"
-              disabled={!song}
-              onClick={() => {
-                setSlot(makeSlot(song!))
-                open('slot')
-              }}
-            >
-              Continua
-            </button>
-          </Modal>
+          <SongChoice songs={data.songs} title="Afegeix un cant" close={close}
+            choose={(s) => {
+              setSlot({ ...blankRow(s.moment), songId: s.id })
+              open('slot')
+            }} />
         )}
         {modal === 'slot' && slot && (
-          <Modal title={data.songs.find((s) => s.id === slot.songId)!.title} onClose={close}>
+          <Modal title={data.songs.find((s) => s.id === slot.songId)?.title ?? 'Moment per omplir'} onClose={close}>
             <label>
               Moment de la missa
               <Select
@@ -279,16 +361,16 @@ export function Planner({
             </label>
             <button
               className="btn primary"
-              onClick={() =>
-                update(
-                  mass.slots.some((s) => s.id === slot.id)
-                    ? mass.slots.map((s) => (s.id === slot.id ? slot : s))
-                    : [...mass.slots, slot],
-                )
-              }
+              onClick={() => put(slot)}
             >
-              Desa a la missa
+              {template ? 'Desa a la plantilla' : 'Desa a la missa'}
             </button>
+            {slot.songId && rows.some((r) => r.id === slot.id) && <>
+              <button className="btn pale" onClick={() => open('song')}>Canvia el cant</button>
+              <button className="btn pale" onClick={() => put({ ...slot, songId: '', note: '' })}>
+                {template ? 'Deixa el cant per triar a cada missa' : 'Treu el cant i conserva el moment'}
+              </button>
+            </>}
           </Modal>
         )}
       </div>

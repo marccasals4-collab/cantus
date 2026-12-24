@@ -1,113 +1,139 @@
-// VCSL Pipe Organ · Simon Dalzell (Ivy Audio) i Versilian Studios · CC0.
-// Cada banc estèreo conté set atacs separats per terceres menors.
-import ends from './pipes/loops.json'
-import suau0 from './pipes/suau0.mp3'
-import suau1 from './pipes/suau1.mp3'
-import suau2 from './pipes/suau2.mp3'
-import ple0 from './pipes/ple0.mp3'
-import ple1 from './pipes/ple1.mp3'
-import ple2 from './pipes/ple2.mp3'
-
-const urls = { suau0, suau1, suau2, ple0, ple1, ple2 }
-type Bank = keyof typeof urls
+import cantUrl from './pipes/cant.flac'
+import dolcUrl from './pipes/dolc.flac'
+import bordoUrl from './pipes/bordo.flac'
+import pleUrl from './pipes/ple.flac'
+import ranks from './pipes/ranks.json'
 export type OrganVoice = 'Orgue litúrgic' | 'Orgue suau' | 'Orgue ple'
 export const organVoices: OrganVoice[] = ['Orgue litúrgic', 'Orgue suau', 'Orgue ple']
 
-// Una sola càrrega per context, tant per al cançoner com per a les progressions.
-export function createOrgan(ctx: BaseAudioContext) {
-  const buffers = new Map<Bank, AudioBuffer>()
-  let pending: Promise<void> | undefined
-  function load() {
-    pending ??= Promise.all((Object.keys(urls) as Bank[]).map(async (key) => {
-      if (buffers.has(key)) return
-      const response = await fetch(urls[key])
-      if (!response.ok) throw Error('Banc d’orgue no disponible')
-      const buffer = await ctx.decodeAudioData(await response.arrayBuffer())
-      if (buffer.duration < 24.4) throw Error('Banc d’orgue incomplet')
-      buffers.set(key, buffer)
-    })).then(() => {}).catch((error) => { pending = undefined; throw error })
-    return pending
-  }
+type Rank = keyof typeof ranks
+type Stop = { rank: Rank; gain: number }
+const urls: Record<Rank, string> = { cant: cantUrl, dolc: dolcUrl, bordo: bordoUrl, ple: pleUrl }
+// Combinació de registres de cada mà. La melodia sobresurt sense tapar el cor.
+const registration: Record<OrganVoice, { right: Stop; left: Stop; room: number }> = {
+  'Orgue litúrgic': { right: { rank: 'cant', gain: 0.062 }, left: { rank: 'bordo', gain: 0.036 }, room: 0.24 },
+  'Orgue suau': { right: { rank: 'dolc', gain: 0.058 }, left: { rank: 'bordo', gain: 0.036 }, room: 0.27 },
+  'Orgue ple': { right: { rank: 'ple', gain: 0.062 }, left: { rank: 'ple', gain: 0.034 }, room: 0.24 },
+}
 
-  // Reflexions primerenques i cua estèreo difusa. Les freqüències altes s’apaguen abans.
+export function createOrgan(ctx: BaseAudioContext) {
+  const banks: Partial<Record<Rank, AudioBuffer>> = {}
+  const pending: Partial<Record<Rank, Promise<void>>> = {}
+  // Només es descodifiquen els jocs del registre triat, per estalviar memòria.
+  function load(voice: OrganVoice) {
+    const { right, left } = registration[voice]
+    const needed = [...new Set([right.rank, left.rank])]
+    return Promise.all(
+      needed.map(
+        (rank) =>
+          (pending[rank] ??= fetch(urls[rank])
+            .then(async (response) => {
+              if (!response.ok) throw Error('Mostres d’orgue no disponibles')
+              const bank = await ctx.decodeAudioData(await response.arrayBuffer())
+              const last = ranks[rank].pipes.at(-1)!
+              if (bank.duration < last.tail + last.last - 0.01) throw Error('Mostres d’orgue incompletes')
+              banks[rank] = bank
+            })
+            .catch((error) => {
+              delete pending[rank]
+              throw error
+            })),
+      ),
+    ).then(() => {})
+  }
+  const ready = (voice: OrganVoice) =>
+    !!banks[registration[voice].right.rank] && !!banks[registration[voice].left.rank]
+
+  // Nau d’església: la cua s’enfosqueix a mesura que s’apaga, sense ecos marcats.
   const room = ctx.createConvolver()
   const rate = ctx.sampleRate
-  const impulse = ctx.createBuffer(2, Math.ceil(rate * 2.45), rate)
+  const impulse = ctx.createBuffer(2, Math.ceil(rate * 2.8), rate)
   let seed = 937
   for (let channel = 0; channel < 2; channel++) {
     const samples = impulse.getChannelData(channel)
-    let smooth = 0
-    for (let i = Math.floor(rate * .03); i < samples.length; i++) {
-      const t = i / rate - .03
-      seed = Math.imul(1664525, seed) + 1013904223 | 0
-      const noise = seed / 2147483648
-      smooth += (noise - smooth) * (1 - Math.exp(-19000 / rate))
-      samples[i] = (smooth * Math.exp(-3.05 * t) + noise * .19 * Math.exp(-6 * t))
-        * Math.min(1, t * 32) * 1.65 / Math.sqrt(rate)
+    let one = 0,
+      two = 0,
+      energy = 0
+    for (let i = Math.floor(rate * 0.016); i < samples.length; i++) {
+      const t = i / rate - 0.016
+      seed = (Math.imul(1664525, seed) + 1013904223) | 0
+      const cut = 1 - Math.exp((-2 * Math.PI * (1100 + 6200 * Math.exp(-t / 0.45))) / rate)
+      one += (seed / 2147483648 - one) * cut
+      two += (one - two) * cut
+      const value = two * Math.exp(-2.75 * t) * Math.min(1, t / 0.045) * Math.min(1, (2.78 - t) * 4)
+      samples[i] = value
+      energy += value * value
     }
-    for (const [time,level] of [[.021,.11],[.039,-.085],[.059,.063],[.087,.052]]) {
-      samples[Math.round(rate * (time + channel * .0041))] += level
-    }
+    for (let i = 0; i < samples.length; i++) samples[i] /= Math.sqrt(energy)
   }
   room.normalize = false
   room.buffer = impulse
-  const limiter = ctx.createDynamicsCompressor()
-  limiter.threshold.value = -9
-  limiter.knee.value = 9
-  limiter.ratio.value = 8
-  limiter.attack.value = .003
-  limiter.release.value = .19
-  limiter.connect(ctx.destination)
-  room.connect(limiter)
+  // El limitador només actua en acords excepcionalment plens.
+  const master = ctx.createDynamicsCompressor()
+  master.threshold.value = -4
+  master.knee.value = 3
+  master.ratio.value = 12
+  master.attack.value = 0.004
+  master.release.value = 0.25
+  master.connect(ctx.destination)
+  room.connect(master)
 
   function connect(bus: GainNode, voice: OrganVoice) {
-    const filter = ctx.createBiquadFilter()
-    filter.type = 'lowpass'
-    filter.frequency.value = voice === 'Orgue ple' ? 9400 : voice === 'Orgue suau' ? 5500 : 6800
-    filter.Q.value = -3
-    bus.connect(filter)
-    filter.connect(limiter)
-    filter.connect(room)
-    return () => filter.disconnect()
+    // Els baixos queden directes perquè els acords seguits es distingeixin.
+    const send = ctx.createBiquadFilter()
+    send.type = 'highpass'
+    send.frequency.value = 170
+    send.Q.value = -3
+    const wet = ctx.createGain()
+    wet.gain.value = registration[voice].room
+    bus.connect(master)
+    bus.connect(send).connect(wet).connect(room)
+    return () => {
+      send.disconnect()
+      wet.disconnect()
+    }
   }
 
   function play(bus: GainNode, midi: number, when: number, length: number, voice: OrganVoice, hand: number) {
-    const i = Math.max(0, Math.min(20, Math.round((midi - 36) / 3)))
-    const root = 36 + i * 3
-    const slot = i % 7
-    const offset = slot * 3.5
-    const envelope = ctx.createGain()
-    const level = hand === 1 ? .86 : .435
-    const stop = when + Math.max(.02, length)
-    const release = .16 + Math.max(0, 60 - midi) * .002
-    envelope.gain.setValueAtTime(0, when)
-    envelope.gain.linearRampToValueAtTime(level, when + .009)
-    envelope.gain.setValueAtTime(level, stop)
-    envelope.gain.setTargetAtTime(0, stop, release / 5)
-    envelope.connect(bus)
+    const { rank, gain } = registration[voice][hand === 1 ? 'right' : 'left']
+    const buffer = banks[rank]
+    if (!buffer) return
+    const { level, pipes } = ranks[rank]
+    const sample = pipes.reduce((a, b) => (Math.abs(b.key - midi) < Math.abs(a.key - midi) ? b : a))
+    const speed = (440 * 2 ** ((midi - 69) / 12)) / sample.pitch
+    const [from, to] = sample.loop
+    const loud = gain * level * Math.max(0.5, Math.min(1, 1 - (midi - 62) * 0.012))
+    const end = when + Math.max(0.03, length)
+    const source = ctx.createBufferSource()
+    source.buffer = buffer
+    source.playbackRate.value = speed
+    source.loop = true
+    source.loopStart = from
+    source.loopEnd = to
+    const held = ctx.createGain()
+    held.gain.setValueAtTime(loud, when)
+    held.gain.setValueAtTime(loud, end)
+    held.gain.linearRampToValueAtTime(0, end + 0.04)
+    source.connect(held).connect(bus)
+    source.start(when, sample.at)
+    source.stop(end + 0.05)
 
-    function pipe(rank: 'ple'|'suau', weight: number) {
-      const key = (rank + Math.floor(i / 7)) as Bank
-      const source = ctx.createBufferSource()
-      source.buffer = buffers.get(key)!
-      // Alguns descodificadors conserven el retard inicial de l'encoder MP3.
-      const padding = source.buffer.duration > 24.53 ? 1105 / 44100 : 0
-      source.playbackRate.value = 2 ** ((midi - root) / 12)
-      source.loop = true
-      source.loopStart = offset + padding + 1.12
-      source.loopEnd = offset + padding + ends[key][slot] / 44100
-      const mix = ctx.createGain()
-      mix.gain.value = weight
-      source.connect(mix).connect(envelope)
-      source.start(when, offset + padding)
-      source.stop(stop + release * 1.5)
-    }
-    if (voice === 'Orgue litúrgic') {
-      // Més presència a la melodia, fons discrets als acords.
-      pipe('suau', hand === 1 ? .78 : .9)
-      pipe('ple', hand === 1 ? .55 : .32)
-    } else if (voice === 'Orgue ple') pipe('ple', 1)
-    else pipe('suau', .88)
+    // En deixar la tecla sona el final gravat del mateix tub, en fase amb la nota.
+    let position = sample.at + (end - when) * speed
+    if (position > to) position = from + ((position - from) % (to - from))
+    const period = 1 / sample.pitch
+    const ahead = (((position - sample.match) % period) + period) % period
+    const tail = ctx.createBufferSource()
+    tail.buffer = buffer
+    tail.playbackRate.value = speed
+    const release = ctx.createGain()
+    const strength = loud * Math.min(1, 0.3 + length / 0.35)
+    release.gain.setValueAtTime(0, end)
+    release.gain.linearRampToValueAtTime(strength, end + 0.04)
+    tail.connect(release).connect(bus)
+    tail.start(end, sample.tail + ahead, sample.last - ahead)
+    source.onended = () => held.disconnect()
+    tail.onended = () => release.disconnect()
   }
-  return { load, play, connect }
+  return { load, ready, play, connect }
 }

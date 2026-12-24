@@ -54,7 +54,11 @@ export function Modal({
   useEffect(() => {
     const el = ref.current!
     el.showModal()
-    return () => el.close()
+    window.dispatchEvent(new Event('cantus-dialog'))
+    return () => {
+      el.close()
+      window.dispatchEvent(new Event('cantus-dialog'))
+    }
   }, [])
   return (
     <dialog
