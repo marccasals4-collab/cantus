@@ -1,3 +1,4 @@
+import { validEditions } from './versions'
 import { android, saveDocument } from './device'
 import { unzipSync, zipSync, strFromU8, strToU8 } from 'fflate'
 import { blank, fromXML, readScore, type Library, type Song } from './music'
@@ -85,6 +86,7 @@ export async function restore(file: Blob, trustedLocal = false): Promise<Library
   data.songs.forEach((s: Song, i: number) => {
     if (
       !validLabels(s) ||
+      !validEditions(s) ||
       !strings(s.id, s.title, s.author, s.moment, s.season, s.ref, s.notes) ||
       !s.id ||
       ids.has(s.id) ||
@@ -100,6 +102,7 @@ export async function restore(file: Blob, trustedLocal = false): Promise<Library
       bad()
     ids.add(s.id)
     if (s.xml && !trustedLocal) readScore(s.xml)
+    if (!trustedLocal) for(const old of s.history || []) if(old.xml) readScore(old.xml)
     if (s.pdf) {
       if (!f[i + '.pdf']) bad()
       s.pdf = new Blob([f[i + '.pdf'] as BlobPart], { type: 'application/pdf' })

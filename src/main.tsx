@@ -1,3 +1,7 @@
+import { Editions, ImportReview } from './Arrangements'
+import { quality } from './quality'
+import { suggest } from './versions'
+import { ReviewPanel } from './ReviewPanel'
 import {PersonalPanel} from './PersonalPanel'
 import {automatic} from './personal'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -116,6 +120,8 @@ function App({ session, leave }: { session: Session; leave: () => void }) {
   const [legacy, old] = useState<Library>()
   const [versions, historyList] = useState<string[]>([])
   const restoreInput = useRef<HTMLInputElement>(null)
+  const [singleImport,single] = useState(false)
+  const [pendingScores, reviewScores] = useState<Song[]>([])
   const [importErr, report] = useState('')
   const { songs, masses, selected } = data
   const mass = masses.find((m) => m.id === data.mass) ?? masses[0]
@@ -223,6 +229,7 @@ function App({ session, leave }: { session: Session; leave: () => void }) {
     set({ ...data, songs: songs.map((x) => (s.id === x.id ? s : x)) })
   }
   function close() {
+    reviewScores([])
     open('')
     report('')
   }
@@ -346,7 +353,7 @@ function App({ session, leave }: { session: Session; leave: () => void }) {
           skipped += pack.skipped
         } else {
           const s = await parseFile(f)
-          if (zipped && s.xml && known.has(s.xml)) {
+          if (s.xml && known.has(s.xml)) {
             skipped++
             continue
           }
@@ -357,9 +364,25 @@ function App({ session, leave }: { session: Session; leave: () => void }) {
         errors.push(f.name + ' · ' + err(e))
       }
     }
+    let needsReview=false
+    for (const [i,s] of list.entries()) {
+      if(!s.xml && !s.pdf) continue
+      wait('Comprovant la maquetació · '+(i+1)+' / '+list.length)
+      s.warnings=await quality(s)
+      s.editionDate=Date.now()
+      if(s.warnings.length || suggest(s,songs).possible.length || list.length===1) needsReview=true
+      if(i%5===0) await new Promise(resolve=>setTimeout(resolve,0))
+    }
     wait('')
     if (!list.length && skipped && !errors.length) {
       report('Aquestes partitures ja són al repertori. No s’ha modificat res.')
+      return
+    }
+    if(needsReview){
+      report([...errors, ...(skipped?[skipped+' partitures idèntiques omeses.']:[])].join(' · '))
+      single(!zipped && list.length===1)
+      reviewScores(list)
+      open('review')
       return
     }
     if (!zipped && list.length === 1 && !errors.length) showEdit(list[0], true)
@@ -460,7 +483,7 @@ function App({ session, leave }: { session: Session; leave: () => void }) {
               <div className="truncate">
                 <strong>{s.title}</strong>
                 <small>
-                  {s.moment}
+                  {s.final ? '✓ Definitiva · ' : ''}{s.warnings?.length ? 'Revisa · ' : ''}{s.moment}
                   {s.ref ? ' · ' + s.ref : s.pdf ? ' · PDF' : !s.xml ? ' · Àudio' : ''}
                 </small>
               </div>
@@ -699,7 +722,7 @@ function App({ session, leave }: { session: Session; leave: () => void }) {
         </Modal>
       )}
       {modal === 'import' && (
-        <Modal title="Importa al repertori" onClose={close}>
+        <Modal title="Importa al repertori" onClose={()=>{if(!busy)close()}}>
           <label
             className="drop"
             onDragOver={(e) => e.preventDefault()}
@@ -730,6 +753,21 @@ function App({ session, leave }: { session: Session; leave: () => void }) {
           </p>
         </Modal>
       )}
+      {modal === 'review' && (
+        <Modal title="Revisa la importació" onClose={close}>
+          <ImportReview songs={songs} pending={pendingScores} error={importErr} save={(updated,added,count)=>{
+            if(singleImport && added.length===1){reviewScores([]);showEdit(added[0],true);return}
+            if (count || added.length) {
+              const first=updated.find((s,i)=>s!==songs[i])
+              set({...data,songs:[...added,...updated],selected:first?.id||added[0]?.id||selected})
+              clear()
+              toggle(innerWidth>800)
+              notify('Partitures actualitzades · '+count+' · Noves · '+added.length)
+            }
+            close()
+          }}/>
+        </Modal>
+      )}
       {modal === 'edit' && draft && (
         <Modal title={adding ? 'Nou cant' : 'Opcions del cant'} onClose={close}>
           <form
@@ -745,6 +783,7 @@ function App({ session, leave }: { session: Session; leave: () => void }) {
               close()
             }}
           >
+            {(draft.xml||draft.pdf) && <Editions song={draft} onChange={edit}/>}
             <label>
               Títol
               <input
@@ -984,6 +1023,7 @@ function App({ session, leave }: { session: Session; leave: () => void }) {
             <span>{session.permanent ? 'Sessió permanent en aquest dispositiu' : 'Sessió temporal fins al '+new Date(session.expiry).toLocaleString('ca-ES')}</span>
           </div>}
           <h3>Repertori compartit</h3>
+          <ReviewPanel songs={songs} />
           <p>
             Hi ha {songs.length} partitures i {masses.length} misses. Tothom amb la contrasenya pot afegir,
             modificar i eliminar contingut. Els canvis es desen al servidor.

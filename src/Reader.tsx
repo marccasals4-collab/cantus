@@ -304,7 +304,7 @@ export function Reader({
       )}
       {player.loading && (
         <div role="status" className="toast">
-          Carregant l’orgue de tubs…
+          Preparant l’orgue…
         </div>
       )}
       <div className="sheetScroll" ref={scroll}>
@@ -445,7 +445,7 @@ export function Reader({
               {sound !== 'Piano' && (
                 <small>
                   {sound === 'Orgue litúrgic'
-                    ? 'Orgue de tubs amb la melodia destacada i els acords més suaus.'
+                    ? 'Principal de 8′ i flauta de 4′ a la melodia, amb bordó de 8′ als acords.'
                     : sound === 'Orgue suau'
                       ? 'Registre dolç per a salms i acompanyament del cant.'
                       : 'Registre brillant per a entrades i finals solemnes.'}
