@@ -665,6 +665,12 @@ input[type='range'] {
 .ctl svg.lucide {
   width: 17px;
 }
+.repeats svg {
+  width: 16px;
+  height: 16px;
+  fill: currentColor;
+  flex: none;
+}
 .ctl svg:last-child {
   width: 14px;
 }
