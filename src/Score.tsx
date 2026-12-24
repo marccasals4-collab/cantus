@@ -1,3 +1,4 @@
+import { placeChords } from './chords'
 import { indications, spaceMusic } from './notation'
 import { margins } from './margins'
 import { android, saveDocument } from './device'
@@ -9,7 +10,8 @@ type Marker = { x: number; y: number; h: number; t: number }
 export async function engrave(el: HTMLElement, xml: string, piece: Piece, zoom: number, example = false) {
   const { OpenSheetMusicDisplay } = await import('opensheetmusicdisplay')
   const doc = new DOMParser().parseFromString(xml, 'application/xml')
-  const {cues, christmas} = indications(doc)
+  placeChords(doc)
+  const {cues, christmas, voltas} = indications(doc)
   const osmd = new OpenSheetMusicDisplay(el, {
     backend: 'svg',
     autoResize: false,
@@ -75,7 +77,7 @@ export async function engrave(el: HTMLElement, xml: string, piece: Piece, zoom: 
   const tops = systems.map(s=>s.top)
   const svg=el.querySelector('svg')
   if(svg){
-    const offsets=spaceMusic(svg,systems,zoom,anchors,cues,christmas)
+    const offsets=spaceMusic(svg,systems,zoom,anchors,cues,christmas,voltas)
     for (const mark of marks) {
       const i=tops.findIndex(y=>Math.abs(mark.y+scale*.9-y)<.01)
       mark.y+=offsets[i]||0
