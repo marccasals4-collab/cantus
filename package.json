@@ -8,9 +8,17 @@
     "build": "tsc && vite build --base=./ && node offline.mjs",
     "preview": "vite preview",
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
-    "portable": "node portable.mjs"
+    "portable": "node portable.mjs",
+    "test:tablet": "node --experimental-strip-types tests/tablet.mjs",
+    "test:web": "node --experimental-strip-types tests/web.mjs && node --experimental-strip-types tests/longsong.mjs",
+    "test:views": "node --experimental-strip-types tests/views.mjs",
+    "test:offline": "node --experimental-strip-types tests/offline.mjs",
+    "test:planner": "node --experimental-strip-types tests/planner.mjs",
+    "test:together": "node --experimental-strip-types tests/together.mjs"
   },
   "dependencies": {
+    "@capacitor/android": "8.7.1",
+    "@capacitor/core": "8.7.1",
     "@fontsource-variable/inter": "5.3.2",
     "@fontsource-variable/source-serif-4": "5.3.2",
     "fflate": "0.8.4",
@@ -22,8 +30,10 @@
     "react-dom": "19.3.1"
   },
   "devDependencies": {
+    "@capacitor/cli": "8.7.1",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
+    "playwright-core": "1.56.1",
     "typescript": "5.9.3",
     "vite": "7.3.8"
   }

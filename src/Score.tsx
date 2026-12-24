@@ -1,10 +1,17 @@
+import { placeChords } from './chords'
+import { indications, spaceMusic } from './notation'
+import { margins } from './margins'
+import { android, saveDocument } from './device'
 import { useEffect, useRef, useState } from 'react'
 import { transpose, readScore, keyLabel, type Piece, type Song } from './music'
-import worker from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
+import worker from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'
 
 type Marker = { x: number; y: number; h: number; t: number }
 export async function engrave(el: HTMLElement, xml: string, piece: Piece, zoom: number, example = false) {
   const { OpenSheetMusicDisplay } = await import('opensheetmusicdisplay')
+  const doc = new DOMParser().parseFromString(xml, 'application/xml')
+  placeChords(doc)
+  const {cues, christmas, voltas} = indications(doc)
   const osmd = new OpenSheetMusicDisplay(el, {
     backend: 'svg',
     autoResize: false,
@@ -18,7 +25,7 @@ export async function engrave(el: HTMLElement, xml: string, piece: Piece, zoom: 
     drawMeasureNumbersOnlyAtSystemStart: true,
     drawMetronomeMarks: false,
     disableCursor: true,
-    newSystemFromXML: example && el.clientWidth / zoom > 830,
+    newSystemFromXML: (christmas || example) && el.clientWidth / zoom > 830,
     defaultColorMusic: '#19201e',
   })
   Object.assign(osmd.EngravingRules, {
@@ -30,14 +37,21 @@ export async function engrave(el: HTMLElement, xml: string, piece: Piece, zoom: 
     ChordSymbolYAlignment: true,
     ChordSymbolYOffset: 0.8,
     LyricsHeight: 2,
+    HorizontalBetweenLyricsDistance: .55,
+    LyricsXPaddingForLastNoteInMeasure: false,
+    LyricsUseXPaddingForLongLyrics: true,
+    MaximumLyricsElongationFactor: 4,
+    LyricsXPaddingFactorForLongLyrics: 1.15,
+    VerticalBetweenLyricsDistance: .68,
     MinimumDistanceBetweenSystems: 8,
     MinSkyBottomDistBetweenSystems: 5,
   })
-  await osmd.load(new DOMParser().parseFromString(xml, 'application/xml'))
+  await osmd.load(doc)
   osmd.Zoom = zoom
   osmd.render()
   const marks: Marker[] = []
   const systems: { top: number; bottom: number }[] = []
+  const anchors: {row:number;x:number}[] = []
   const scale = zoom * 10
   osmd.GraphicSheet.MeasureList.forEach((staffs, i) => {
     const rows = staffs?.filter(Boolean)
@@ -45,6 +59,7 @@ export async function engrave(el: HTMLElement, xml: string, piece: Piece, zoom: 
     const y = rows[0].PositionAndShape.AbsolutePosition.y * scale
     const bottom = (rows.at(-1)!.PositionAndShape.AbsolutePosition.y + 4) * scale
     if (y !== systems.at(-1)?.top) systems.push({ top: y, bottom })
+    anchors[i]={row:systems.length-1,x:rows[0].PositionAndShape.AbsolutePosition.x*10}
     const times = new Set<number>()
     for (const row of rows)
       for (const e of row.staffEntries) {
@@ -59,12 +74,21 @@ export async function engrave(el: HTMLElement, xml: string, piece: Piece, zoom: 
         })
       }
   })
+  const tops = systems.map(s=>s.top)
+  const svg=el.querySelector('svg')
+  if(svg){
+    const offsets=spaceMusic(svg,systems,zoom,anchors,cues,christmas,voltas)
+    for (const mark of marks) {
+      const i=tops.findIndex(y=>Math.abs(mark.y+scale*.9-y)<.01)
+      mark.y+=offsets[i]||0
+    }
+  }
   marks.sort((a, b) => a.t - b.t)
   return { marks, systems }
 }
 
 async function renderPdf(el: HTMLElement, pdf: Blob, cancelled: () => boolean, printing = false) {
-  const pdfjs = await import('pdfjs-dist')
+  const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs')
   pdfjs.GlobalWorkerOptions.workerSrc = worker
   const doc = await pdfjs.getDocument({ data: await pdf.arrayBuffer(), isEvalSupported: false }).promise
   try {
@@ -81,6 +105,16 @@ async function renderPdf(el: HTMLElement, pdf: Blob, cancelled: () => boolean, p
       el.append(canvas)
       await page.render({ canvas, viewport }).promise
       page.cleanup()
+      if (android && !printing && localStorage.getItem('cantus:crop')!=='0' && !cancelled()){
+        const {x,y,w,h}=margins(canvas)
+        if(w<1||h<1){
+          const frame=document.createElement('div')
+          frame.style.cssText='position:relative;overflow:hidden;width:100%;aspect-ratio:'+canvas.width*w/(canvas.height*h)
+          canvas.replaceWith(frame)
+          frame.appendChild(canvas)
+          canvas.style.cssText='position:absolute;width:'+100/w+'%;height:'+100/h+'%;left:'+(-100*x/w)+'%;top:'+(-100*y/h)+'%'
+        }
+      }
     }
   } finally {
     await doc.destroy()
@@ -116,7 +150,7 @@ export function Score({ song, piece, zoom, chords, pos, playing, seek }: Props) 
     setStatus('Preparant la partitura…')
     async function run() {
       if (song.xml && piece) {
-        canvas.style.width = Math.max(340, width) + 'px'
+        canvas.style.width = Math.max(android ? 240 : 340, width) + 'px'
         const scale = (Math.min(1.05, Math.max(0.7, width / 900)) * zoom) / 100
         const score = await engrave(
           canvas,
@@ -177,6 +211,7 @@ export function Score({ song, piece, zoom, chords, pos, playing, seek }: Props) 
 export async function printScore(song: Song, chords = true) {
   const { scorePDF } = await import('./scorePDF')
   const file = await scorePDF(song, chords)
+  if (android) return saveDocument(file, song.title + '.pdf', true)
   const out = document.createElement('article')
   out.id = 'printout'
   out.className = 'scorePages'
@@ -207,6 +242,18 @@ export async function dossier(
   items: { song: Song; moment: string; note: string }[],
   chords = true,
 ) {
+  if (android) {
+    const { PDFDocument } = await import('pdf-lib')
+    const { scorePDF } = await import('./scorePDF')
+    const book = await PDFDocument.create()
+    for (const { song } of items) {
+      if (!song.xml && !song.pdf) continue
+      const part = await PDFDocument.load(await (await scorePDF(song, chords)).arrayBuffer())
+      for (const page of await book.copyPages(part, part.getPageIndices())) book.addPage(page)
+    }
+    if (!book.getPageCount()) throw Error('Aquesta missa només conté àudio.')
+    return saveDocument(new Blob([await book.save() as BlobPart], { type:'application/pdf' }), title + '.pdf', true)
+  }
   const out = document.createElement('article')
   out.id = 'printout'
   document.body.appendChild(out)

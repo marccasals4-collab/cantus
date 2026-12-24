@@ -665,6 +665,12 @@ input[type='range'] {
 .ctl svg.lucide {
   width: 17px;
 }
+.repeats svg {
+  width: 16px;
+  height: 16px;
+  fill: currentColor;
+  flex: none;
+}
 .ctl svg:last-child {
   width: 14px;
 }
@@ -1455,10 +1461,13 @@ audio {
 .entryInput {display:flex;align-items:center;gap:8px; padding:6px 9px 6px 15px; border:1px solid #b5c5b9; border-radius:10px; background:white; margin:9px 0 18px; color:#4e6f61}
 .entryInput:focus-within {outline:2px solid #bc943f}
 .entryInput input {padding:0;flex:1;min-width:0;border:0;outline:0;background:white; font-size:17px}
-.entry .remember {display:flex;align-items:center;gap:10px;font-size:15px;cursor:pointer;margin:0 0 20px}
+.entry .remember {display:flex;flex-direction:row;align-items:center;gap:10px;font-size:15px;cursor:pointer;margin:0 0 20px}
 .entry .remember input {width:18px;height:18px;flex:none;margin:0;accent-color:var(--green);cursor:pointer}
 .entry [role=alert] {margin-bottom:14px;color:#963c26;font-size:15px}
 .entry .primary {width:100%;font-size:16px;min-height:48px}
+.entry .offlineHint {margin:-8px 0 18px;font-size:13px;line-height:1.4}
+.syncCard {display:grid;gap:6px;border-left:3px solid var(--green);padding:3px 12px;font-size:14px;line-height:1.35}
+.syncCard span {color:#465f56;font-size:13px}
 .syncWarning {display:flex;gap:10px;align-items:center;justify-content:center; flex-wrap:wrap;font-size:14px}
 .syncWarning button {text-decoration:underline}
 
@@ -1474,4 +1483,45 @@ audio {
   .heading .grow { flex-basis: 185px; }
   .heading .actions { margin-left: auto; }
   .heading .actions .pdfButton { width: auto; padding: 0 8px; }
+}
+
+.editionBox {display:grid;gap:12px;min-width:0;overflow-wrap:anywhere}
+.editionBox article {display:grid;gap:10px;border-top:1px solid #c6d9d2;padding:14px 0;min-width:0}
+.editionBox small {display:block;line-height:1.4;color:#415a52}
+.editionBox summary {cursor:pointer;font-weight:650;padding:10px 0}
+.editionBox label.editionFlag {display:flex;align-items:center;gap:12px;min-height:44px}
+.editionBox .editionFlag input {width:22px;height:22px;accent-color:#17674f;flex:none;margin:0}
+.editionBox select {width:100%;max-width:100%;text-overflow:ellipsis}
+.editionBox .row {flex-wrap:wrap}
+.scoreWarning {background:#fff4d8;color:#654319;padding:12px;border-radius:10px;line-height:1.45;font-size:.94rem}
+.modal .editionBox label.editionFlag {display:flex;flex-direction:row;align-items:center;justify-content:flex-start;gap:10px}
+.planGroup {padding:14px 14px 4px;font-size:13px;color:#4b7366}
+.planNew {color:var(--green);font-size:13px}
+.slotEmpty strong {color:var(--green);font-weight:500}
+.coverEmpty {display:grid;place-items:center;border:1.5px dashed #a9bbb0;border-radius:9px;color:var(--green)}
+.modal .choiceSearch {margin:0}
+.choices {display:flex;flex-direction:column;overflow:auto;height:min(52dvh,460px)}
+.choices h3 {margin:12px 4px 4px;font-size:13px}
+.choice {text-align:left;justify-content:start;gap:12px;padding:8px 4px;border-radius:9px;min-height:50px;flex-shrink:0}
+.choice:hover {background:#f4f6f1}
+.choice .cover {flex-shrink:0}
+.choice small,.keepSongs small {display:block;margin-top:2px;font-weight:420}
+.keepSongs {display:flex;flex-direction:column;gap:12px}
+.modal .keepSongs .editionFlag {display:flex;flex-direction:row;align-items:center;justify-content:flex-start;gap:12px;font-size:14px;min-height:36px}
+.keepSongs input[type='checkbox'],.sheetSong>input {width:20px;height:20px;flex-shrink:0}
+.keepSongs div.editionFlag {padding-left:32px;color:#6d7a73}
+.sheetSongs {display:flex;flex-direction:column}
+.sheetSong {display:flex;align-items:flex-start;gap:12px;border-top:1px solid var(--border);padding:11px 0}
+.sheetSong>input {margin-top:11px}
+.sheetSong details {flex:1;min-width:0}
+.sheetSong summary {display:flex;align-items:center;gap:8px;cursor:pointer;list-style:none;min-height:42px}
+.sheetSong summary::-webkit-details-marker {display:none}
+.sheetSong details[open] summary svg {transform:rotate(180deg)}
+.sheetSong summary small,.sheetSong summary strong {display:block}
+.sheetSong textarea {margin:10px 0;font-size:16px;line-height:1.4}
+.sheetDoubt {color:#96601b}
+.sheetOwn {color:#4b7366}
+@media (max-width: 940px) {
+  .planGroup {display:none}
+  .planNew {justify-content:center;min-width:150px}
 }
