@@ -19,7 +19,7 @@ function arrange(
   staves: { top: number; bottom: number }[],
   header: number,
   extra: number[],
-  separateLabels: boolean,
+
 ): Layout {
   const systems: System[] = staves.map(() => ({ top: Infinity, bottom: -Infinity, nodes: [] }))
   let left = Infinity,
@@ -32,41 +32,18 @@ function arrange(
     if (node.tagName === 'text' && node.textContent?.trim() === 'generated') continue
     const b = node.getBBox()
     if (!b.width && !b.height) continue
-    let index = 0
-    while (index < boundaries.length && b.y + b.height / 2 > boundaries[index]) index++
+    const dy = Number(node.dataset.dy || 0)
+    let index = Number(node.dataset.row || 0)
+    while (!node.dataset.row && index < boundaries.length && b.y + b.height / 2 > boundaries[index]) index++
     const system = systems[index]
     system.nodes.push(node)
-    system.top = Math.min(system.top, b.y)
-    system.bottom = Math.max(system.bottom, b.y + b.height)
+    system.top = Math.min(system.top, b.y + dy)
+    system.bottom = Math.max(system.bottom, b.y + dy + b.height)
     left = Math.min(left, b.x)
     right = Math.max(right, b.x + b.width)
   }
   if (!systems.length || systems.some((s) => !s.nodes.length) || !(right > left))
     throw Error('No s’han pogut distribuir els pentagrames.')
-  // Put the section labels on their own lines above the chord symbols.
-  if (separateLabels) {
-    for (const system of systems) {
-      const labels = system.nodes.filter((node) =>
-        node.tagName === 'text' && /^(Tornada|Moderato, amb fermesa|Vasos de fang)/.test(node.textContent?.trim() || ''),
-      )
-      if (!labels.length) continue
-      let top = Math.min(...system.nodes.filter(n => !labels.includes(n)).map(n => n.getBBox().y))
-      const seen = new Set<string>()
-      for (const node of labels) {
-        const key = node.textContent!.trim() + ':' + node.getAttribute('x')
-        if (seen.has(key)) {
-          system.nodes.splice(system.nodes.indexOf(node), 1)
-          continue
-        }
-        seen.add(key)
-        const b = node.getBBox()
-        const y = top - 7 - b.height
-        node.setAttribute('y', String(Number(node.getAttribute('y')) + y - b.y))
-        top = y
-      }
-      system.top = top
-    }
-  }
   const sizes = systems.map((s) => s.bottom - s.top)
   const scale = Math.min(inner / (right - left), 0.58, (bottom - header) / Math.max(...sizes))
   const pages = (ratio: number) =>
@@ -216,7 +193,7 @@ export async function scorePDF(song: Song, chords = true) {
       }
       for (const words of doc.querySelectorAll('direction-type > words')) {
         const value = words.textContent?.trim() || ''
-        if (value.length > 90 || value.split('\n').length >= 4) {
+        if ((words.closest("direction")?.getAttribute("placement") === "below" && (value.length >= 60 || value.includes("\n") || /^\d+[.] /.test(value))) || value.length > 90 || value.split('\n').length >= 4) {
           verses.add(value)
           const parent = words.parentElement!
           words.remove()
@@ -278,11 +255,12 @@ export async function scorePDF(song: Song, chords = true) {
           score.systems,
           header,
           blocks.map((b) => b.height),
-          song.ref === 'MD 40',
+
         )
       }
-      let layout = await compose(1100)
-      if (layout.ends.length > 1) {
+      const josep = xml.includes("Estrofes 1, 3, 5 i 7")
+      let layout = await compose(josep ? 1300 : 1100)
+      if (!josep && layout.ends.length > 1) {
         const compact = await compose(1280)
         if (compact.ends.length < layout.ends.length && compact.scale >= 0.404) layout = compact
       }
@@ -313,8 +291,8 @@ export async function scorePDF(song: Song, chords = true) {
         const gap = Math.min(53, spare / Math.max(1, section.length + extras.length - 1))
         const x = musicMargin - left * k
         for (const s of section) {
-          const origin = y - s.top * k
           for (const node of s.nodes) {
+            const origin = y - s.top * k + Number(node.dataset.dy || 0) * k
             const attr = (name: string) => node.getAttribute(name) || ''
             const n = (name: string) => parseFloat(attr(name)) || 0
             if (node.tagName === 'text') {
@@ -326,7 +304,7 @@ export async function scorePDF(song: Song, chords = true) {
                 page,
                 val,
                 font,
-                n('font-size') * k,
+                n('font-size') * (attr('font-size').endsWith('pt') ? 4/3 : 1) * k,
                 x + n('x') * k,
                 origin + n('y') * k,
                 black,

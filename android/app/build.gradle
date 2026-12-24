@@ -1,5 +1,5 @@
 apply plugin: 'com.android.application'
-def cantusCode = (System.getenv("CANTUS_VERSION_CODE") ?: "10101").toInteger()
+def cantusCode = (System.getenv("CANTUS_VERSION_CODE") ?: "10400").toInteger()
 
 if (cantusCode < 10000 || cantusCode > 99999999) throw new GradleException("CANTUS_VERSION_CODE fora de rang")
 

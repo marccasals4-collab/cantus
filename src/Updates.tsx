@@ -4,7 +4,7 @@ import { android, installedVersion, openUpdate } from './device'
 import { findUpdate, releaseRepo, versionCode } from './releases'
 
 const cacheKey = 'cantus:android-release'
-const day = 86400000
+const intervalMs = 6 * 3600000
 type Installed = {name:string; code:number}
 function cached(code:number) {
   try {
@@ -32,7 +32,7 @@ export function useUpdates(paused:boolean) {
 
   const check = useCallback(async (manual:boolean) => {
     if (!current || busy.current) return
-    if (!manual && (document.hidden || !navigator.onLine || Date.now()<retryAfter.current || Date.now() - (cached(current.code)?.time || 0) < day)) return
+    if (!manual && (document.hidden || !navigator.onLine || Date.now()<retryAfter.current || Date.now() - (cached(current.code)?.time || 0) < intervalMs)) return
     const abort = new AbortController()
     const timeout = setTimeout(() => abort.abort(), 10000)
     busy.current = true
@@ -43,7 +43,14 @@ export function useUpdates(paused:boolean) {
         signal:abort.signal, credentials:'omit', cache:'no-store', referrerPolicy:'no-referrer', redirect:'error',
       })
       if (!response.ok) throw Error()
-      const version = findUpdate(await response.json(),current.code)
+      const releases = await response.json()
+      const version = findUpdate(releases,current.code)
+      if (!version && !findUpdate(releases,0)) {
+        setAvailable("")
+        if (manual) setMessage("Encara no hi ha cap versió d’Android publicada al canal de Cantus.")
+        retryAfter.current=Date.now()+15*60000
+        return
+      }
       setAvailable(version)
       try { localStorage.setItem(cacheKey,JSON.stringify({code:current.code,time:Date.now(),version})) } catch {}
       if (manual && !version) setMessage('Ja tens la versió més recent disponible.')
@@ -80,7 +87,7 @@ export function useUpdates(paused:boolean) {
     if (!available || busy.current || downloading) return
     setDownloading(true)
     setMessage('')
-    try { await openUpdate(available) }
+    try { await openUpdate(available); setMessage("Confirma la instal·lació a Android. Si l’has cancel·lada, pots tornar-ho a provar.") }
     catch (e) {setMessage(e instanceof Error ? e.message : 'No s’ha pogut instal·lar l’actualització.')}
     finally {setDownloading(false)}
   }}

@@ -14,8 +14,10 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     (async () => {
-      for (const key of await caches.keys())
-        if (key.startsWith(prefix) && key !== current) await caches.delete(key)
+      // Conserva també la versió immediatament anterior. Una pestanya que encara
+      // l’utilitza pot necessitar-ne algun fitxer quan ja no hi ha connexió.
+      const old = (await caches.keys()).filter((key) => key.startsWith(prefix) && key !== current)
+      for (const key of old.slice(0, -1)) await caches.delete(key)
       // Només les pestanyes que ja controlava la versió antiga, abans
       // d’incloure les pàgines acabades d’obrir en una instal·lació nova.
       const pages = await self.clients.matchAll({ type: 'window' })
@@ -32,5 +34,15 @@ self.addEventListener('fetch', (event) => {
   const req = event.request
   if (req.method !== 'GET' || !req.url.startsWith(self.registration.scope)) return
   const path = req.mode === 'navigate' ? './index.html' : req
-  event.respondWith(caches.open(current).then(async (cache) => (await cache.match(path)) || fetch(req)))
+  event.respondWith(
+    (async () => {
+      const found = await (await caches.open(current)).match(path)
+      if (found) return found
+      for (const key of await caches.keys()) {
+        const older = key.startsWith(prefix) && (await (await caches.open(key)).match(path))
+        if (older) return older
+      }
+      return fetch(req)
+    })(),
+  )
 })

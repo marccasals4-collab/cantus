@@ -2,7 +2,7 @@ import { android, nativeShell, credentials } from './device'
 import { useEffect, useState } from 'react'
 import { Eye, EyeOff, LockKeyhole } from 'lucide-react'
 import { Logo } from './ui'
-import { connect, type Session } from './repository'
+import { connect, hasPending, type Session } from './repository'
 
 function AndroidEntry({enter}:{enter:(s:Session)=>void}) {
   const [unavailable,fail] = useState(false)
@@ -36,6 +36,8 @@ function BrowserEntry({ enter }: { enter: (session: Session) => void }) {
   const [pending, wait] = useState(false)
   const [error, fail] = useState('')
   const [visible, show] = useState(false)
+  const [unsent, recover] = useState(false)
+  useEffect(() => { void hasPending().then(recover).catch(() => {}) }, [])
   return (
     <main className="entry">
       <section>
@@ -87,7 +89,10 @@ function BrowserEntry({ enter }: { enter: (session: Session) => void }) {
             <input type="checkbox" name="remember" defaultChecked={android} disabled={pending} />
             {android ? 'Mantén la sessió oberta' : 'Recorda’m durant 30 dies'}
           </label>
-          {android && <p className="offlineHint">Mantén la sessió per obrir el cançoner sense connexió en aquest dispositiu.</p>}
+          <p className="offlineHint">{android
+            ? 'Mantén la sessió per obrir el cançoner sense connexió en aquest dispositiu.'
+            : 'Marca-ho per obrir Cantus també sense connexió. Fes-ho només en un ordinador teu.'}</p>
+          {unsent && <p role="status">Hi ha canvis pendents d’enviar en aquest dispositiu. Entra per recuperar-los.</p>}
           {error && <p role="alert">{error}</p>}
           <button type="submit" className="btn primary" disabled={pending}>
             {pending ? 'Obrint el repertori…' : 'Entra a Cantus'}

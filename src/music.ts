@@ -1,3 +1,4 @@
+import { organEdition } from './editions.ts'
 import { completeBeams } from './beams.ts'
 // Temps en negres, altura en semitons MIDI.
 export type Tone = { at: number; len: number; midi: number; hand: 1 | 2 }
@@ -13,6 +14,11 @@ export type Piece = {
   right: boolean
 }
 export type Song = {
+  final?: boolean
+  editionDate?: number
+  editionTitle?: string
+  warnings?: string[]
+  history?: import("./versions").Edition[]
   id: string
   title: string
   author: string
@@ -33,9 +39,18 @@ export type Song = {
   keywords?: string
   also?: string[]
   times?: string[]
+  /** Reviewed words for the assembly. Without it they are read from the score. */
+  lyrics?: string
 }
 export type Slot = { id: string; moment: string; songId: string; note: string }
-export type Mass = { id: string; name: string; date: string; slots: Slot[] }
+export type Mass = {
+  id: string
+  name: string
+  date: string
+  slots: Slot[]
+  template?: boolean
+  gaps?: import('./masses').Gap[]
+}
 export type Library = { songs: Song[]; masses: Mass[]; selected: string; mass: string }
 export const moments = [
   'Entrada',
@@ -213,6 +228,7 @@ export function readScore(xml: string): Piece {
 // Canvia l'armadura, les octaves, les alteracions i el baix de les inversions conjuntament.
 export function transpose(xml: string, shift: number, chords = true) {
   const d = documentOf(xml)
+  organEdition(xml, d)
   if (!chords) d.querySelectorAll('harmony').forEach((n) => n.remove())
   if (shift) {
     let delta = 0

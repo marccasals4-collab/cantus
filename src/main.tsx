@@ -1,3 +1,7 @@
+import { Editions, ImportReview } from './Arrangements'
+import { quality } from './quality'
+import { suggest } from './versions'
+import { ReviewPanel } from './ReviewPanel'
 import {PersonalPanel} from './PersonalPanel'
 import {automatic} from './personal'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -30,15 +34,18 @@ import { type Library, type Song, moments, seasons, transpose } from './music'
 import { backup, download, previousLibrary, parseFile, restore } from './store'
 import { readCollection } from './catalog'
 import { Stand } from './Stand'
+import { nextMass } from './upcoming'
+import { celebrations, placeSong, templates, withoutSong } from './masses'
+import { preparationText, usePreparation } from './prepared'
 import { android, nativeShell, navigation, reading, songMenu } from './device'
 import { useUpdates, Updates } from './Updates'
 import { Entry } from './Entry'
-import { Failure, forget, resume, savedToken, sessionKey, type Session } from './repository'
+import { Failure, forget, keepsCopy, sessionClosed, resume, savedToken, sessionKey, type Session } from './repository'
 import { useShared } from './useShared'
 import { Reader } from './Reader'
 import { dossier, printScore } from './Score'
 import { Cover, Icon, Logo, Modal, Select } from './ui'
-import { Planner, Progressions, MassForm, makeSlot, dateOf } from './Sections'
+import { Planner, Progressions, MassForm, dateOf, today } from './Sections'
 import type { Sound } from './audio'
 import './style.css'
 import './android.css'
@@ -68,7 +75,11 @@ if (
 if (!android && import.meta.env.PROD && location.protocol !== 'file:' && 'serviceWorker' in navigator)
   navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(() => {})
 
-function App({ session, leave }: { session: Session; leave: () => void }) {
+// Resolves once the whole application, not just the scores, is in this browser.
+const shellReady: Promise<boolean> = android ? Promise.resolve(true)
+  : 'serviceWorker' in navigator ? navigator.serviceWorker.ready.then(() => true) : Promise.resolve(false)
+
+function App({ session, leave }: { session: Session; leave: (discardEdits?: boolean) => void }) {
   const [tab, go] = useState(0),
     [side, toggle] = useState(() => innerWidth > 800)
   const [narrow,setNarrow] = useState(() => android && innerWidth <= 800)
@@ -116,22 +127,37 @@ function App({ session, leave }: { session: Session; leave: () => void }) {
   const [legacy, old] = useState<Library>()
   const [versions, historyList] = useState<string[]>([])
   const restoreInput = useRef<HTMLInputElement>(null)
+  const [singleImport,single] = useState(false)
+  const [pendingScores, reviewScores] = useState<Song[]>([])
   const [importErr, report] = useState('')
-  const { songs, masses, selected } = data
+  const { songs, selected } = data
+  const masses = celebrations(data.masses)
   const mass = masses.find((m) => m.id === data.mass) ?? masses[0]
+  const upcoming = nextMass(masses, today())
+  const planned = tab === 1 ? mass : upcoming
+  const [shell, shellState] = useState(android)
+  useEffect(() => { void shellReady.then(shellState) }, [])
+  const offline = shell && keepsCopy() && !session.copyIssue
+  const preparation = preparationText(usePreparation(planned, songs, perform || !!modal || !!busy || showingMenu))
+  // Without a connection, an expired session cannot be opened again.
+  const day = (time: number) => new Date(time).toLocaleDateString('sv')
+  const expiresFirst = !!planned && Number.isFinite(session.expiry) &&
+    planned.date >= day(session.expiry) && planned.date < day(Date.now() + 30 * 86400000)
+  const readiness = !offline ? '' : preparation && expiresFirst
+    ? 'La sessió caduca abans d’aquesta missa. Per renovar-la, tanca la sessió i torna a entrar.' : preparation
   const entry = slot >= 0 ? mass?.slots[slot] : undefined
   const song = songs.find((s) => s.id === (entry?.songId || selected)) || songs[0]
   useEffect(() => {
-    if (!android) return
+    if (!keepsCopy()) return
     if (selected) localStorage.setItem('cantus:last', selected)
     if (mass) localStorage.setItem('cantus:mass', mass.id)
   }, [selected, mass?.id])
   const bookmarkKey = mass && 'cantus:bookmark:' + mass.id
-  const resumeSlot = android && mass
+  const resumeSlot = mass
     ? mass.slots.findIndex(s => s.id === localStorage.getItem(bookmarkKey))
     : -1
   useEffect(() => {
-    if (android && stand && entry) localStorage.setItem(bookmarkKey, entry.id)
+    if (stand && entry) localStorage.setItem(bookmarkKey, entry.id)
   }, [stand, bookmarkKey, entry?.id])
   const groups = [...new Set(songs.map((s) => s.collection).filter((v): v is string => !!v))]
   const instruments = [...new Set(songs.map((s) => s.forces).filter((v): v is string => !!v))]
@@ -223,6 +249,7 @@ function App({ session, leave }: { session: Session; leave: () => void }) {
     set({ ...data, songs: songs.map((x) => (s.id === x.id ? s : x)) })
   }
   function close() {
+    reviewScores([])
     open('')
     report('')
   }
@@ -304,7 +331,7 @@ function App({ session, leave }: { session: Session; leave: () => void }) {
   function performAt(n: number, chords = true, resumePage = false) {
     setChords(chords)
     startFrom(n < 0 || resumePage ? 'resume' : 'first')
-    displayStand(android && (n>=0 || !!song?.pdf || !!song?.xml))
+    displayStand(n>=0 || !!song?.pdf || !!song?.xml)
     index(n)
     focus(true)
     if (!android) document.documentElement.requestFullscreen?.().catch(() => {})
@@ -346,7 +373,7 @@ function App({ session, leave }: { session: Session; leave: () => void }) {
           skipped += pack.skipped
         } else {
           const s = await parseFile(f)
-          if (zipped && s.xml && known.has(s.xml)) {
+          if (s.xml && known.has(s.xml)) {
             skipped++
             continue
           }
@@ -357,9 +384,25 @@ function App({ session, leave }: { session: Session; leave: () => void }) {
         errors.push(f.name + ' · ' + err(e))
       }
     }
+    let needsReview=false
+    for (const [i,s] of list.entries()) {
+      if(!s.xml && !s.pdf) continue
+      wait('Comprovant la maquetació · '+(i+1)+' / '+list.length)
+      s.warnings=await quality(s)
+      s.editionDate=Date.now()
+      if(s.warnings.length || suggest(s,songs).possible.length || list.length===1) needsReview=true
+      if(i%5===0) await new Promise(resolve=>setTimeout(resolve,0))
+    }
     wait('')
     if (!list.length && skipped && !errors.length) {
       report('Aquestes partitures ja són al repertori. No s’ha modificat res.')
+      return
+    }
+    if(needsReview){
+      report([...errors, ...(skipped?[skipped+' partitures idèntiques omeses.']:[])].join(' · '))
+      single(!zipped && list.length===1)
+      reviewScores(list)
+      open('review')
       return
     }
     if (!zipped && list.length === 1 && !errors.length) showEdit(list[0], true)
@@ -394,7 +437,7 @@ function App({ session, leave }: { session: Session; leave: () => void }) {
       ...data,
       songs: next,
       selected: next[0]?.id || '',
-      masses: masses.map((m) => ({ ...m, slots: m.slots.filter((x) => x.songId !== song.id) })),
+      masses: data.masses.map((m) => withoutSong(m, song.id)),
     })
     close()
   }
@@ -439,6 +482,18 @@ function App({ session, leave }: { session: Session; leave: () => void }) {
         </Icon>
       </div>
       <div className="songs" ref={songList} onScroll={e=>{listScroll.current=e.currentTarget.scrollTop}}>
+        {upcoming && !needle && !filterActive && !fav && (
+          <section className="nextMass" aria-label="Pròxima missa">
+            <button className="about" onClick={()=>{set({...data,mass:upcoming.id});switchTab(1)}}>
+              <small>Pròxima missa · {dateOf(upcoming.date)}</small>
+              <strong>{upcoming.name}</strong>
+              <small role="status">{upcoming.slots.length} cants{readiness && ' · '+readiness}</small>
+            </button>
+            <button className="btn primary" onClick={()=>{set({...data,mass:upcoming.id});performAt(0)}}>
+              <Maximize2/> Comença la missa
+            </button>
+          </section>
+        )}
         {listOnly && song && (song.pdf || song.xml) && !needle && !filterActive && !fav && (
           <button className="quickStand" onClick={()=>performAt(-1)}>
             <Cover i={song.art}/>
@@ -460,7 +515,7 @@ function App({ session, leave }: { session: Session; leave: () => void }) {
               <div className="truncate">
                 <strong>{s.title}</strong>
                 <small>
-                  {s.moment}
+                  {s.final ? '✓ Definitiva · ' : ''}{s.warnings?.length ? 'Revisa · ' : ''}{s.moment}
                   {s.ref ? ' · ' + s.ref : s.pdf ? ' · PDF' : !s.xml ? ' · Àudio' : ''}
                 </small>
               </div>
@@ -550,6 +605,10 @@ function App({ session, leave }: { session: Session; leave: () => void }) {
           song={song}
           chords={showChords}
           previous={slot>0}
+          before={entry && slot>0 ? songs.find(s=>s.id===mass.slots[slot-1]?.songId) : undefined}
+          programme={entry && mass.slots.map(x=>({id:x.id,moment:x.moment,title:songs.find(s=>s.id===x.songId)?.title || ''}))}
+          current={slot}
+          jump={(i)=>{startFrom('first');index(i)}}
           following={entry ? songs.find(s=>s.id===mass.slots[slot+1]?.songId) : undefined}
           moment={entry && (slot+1)+' / '+mass.slots.length+' · '+entry.moment}
           slotId={entry && JSON.stringify([mass.id, entry.id])}
@@ -595,7 +654,7 @@ function App({ session, leave }: { session: Session; leave: () => void }) {
               }
               perform={perform}
               focus={(chords) => (perform ? exit() : performAt(-1, chords))}
-              stand={android ? chords=>{setChords(chords);startFrom('resume');displayStand(true)} : undefined}
+              stand={chords=>{setChords(chords);startFrom('resume');displayStand(true)}}
               side={side}
               toggleSide={() => narrow ? showDetail(false) : toggle(!side)}
               sound={sound}
@@ -630,6 +689,7 @@ function App({ session, leave }: { session: Session; leave: () => void }) {
           set={set}
           start={performAt}
           resumeSlot={resumeSlot}
+          ready={readiness}
           resume={() => performAt(resumeSlot, true, true)}
           print={() =>
             run('Preparant el dossier…', () =>
@@ -699,7 +759,7 @@ function App({ session, leave }: { session: Session; leave: () => void }) {
         </Modal>
       )}
       {modal === 'import' && (
-        <Modal title="Importa al repertori" onClose={close}>
+        <Modal title="Importa al repertori" onClose={()=>{if(!busy)close()}}>
           <label
             className="drop"
             onDragOver={(e) => e.preventDefault()}
@@ -730,6 +790,21 @@ function App({ session, leave }: { session: Session; leave: () => void }) {
           </p>
         </Modal>
       )}
+      {modal === 'review' && (
+        <Modal title="Revisa la importació" onClose={close}>
+          <ImportReview songs={songs} pending={pendingScores} error={importErr} save={(updated,added,count)=>{
+            if(singleImport && added.length===1){reviewScores([]);showEdit(added[0],true);return}
+            if (count || added.length) {
+              const first=updated.find((s,i)=>s!==songs[i])
+              set({...data,songs:[...added,...updated],selected:first?.id||added[0]?.id||selected})
+              clear()
+              toggle(innerWidth>800)
+              notify('Partitures actualitzades · '+count+' · Noves · '+added.length)
+            }
+            close()
+          }}/>
+        </Modal>
+      )}
       {modal === 'edit' && draft && (
         <Modal title={adding ? 'Nou cant' : 'Opcions del cant'} onClose={close}>
           <form
@@ -745,6 +820,7 @@ function App({ session, leave }: { session: Session; leave: () => void }) {
               close()
             }}
           >
+            {(draft.xml||draft.pdf) && <Editions song={draft} onChange={edit}/>}
             <label>
               Títol
               <input
@@ -920,7 +996,7 @@ function App({ session, leave }: { session: Session; leave: () => void }) {
                 set({
                   ...data,
                   mass: m.id,
-                  masses: masses.map((x) => (m === x ? { ...m, slots: [...m.slots, makeSlot(song)] } : x)),
+                  masses: data.masses.map((x) => (m === x ? placeSong(m, song) : x)),
                 })
                 notify('Cant afegit a «' + m.name + '»')
                 close()
@@ -939,9 +1015,10 @@ function App({ session, leave }: { session: Session; leave: () => void }) {
       {modal === 'new' && (
         <MassForm
           song={song}
+          models={templates(data.masses)}
           cancel={close}
           submit={(m) => {
-            set({ ...data, mass: m.id, masses: [m, ...masses] })
+            set({ ...data, mass: m.id, masses: [m, ...data.masses] })
             notify('Missa creada amb el primer cant')
             close()
           }}
@@ -978,12 +1055,15 @@ function App({ session, leave }: { session: Session; leave: () => void }) {
       {modal === 'settings' && (
         <Modal title="Configuració" onClose={close}>
           {android && <Updates state={updates} blocked={saving || refreshing || conflict || !!problem || !online}/>}
-          {android && <div className="syncCard" role="status">
+          {(android || session.remember) && <div className="syncCard" role="status">
             <strong>{conflict ? 'Cal revisar els canvis' : problem ? 'Canvis pendents' : saving ? 'Desant…' : online ? 'Repertori sincronitzat' : 'Repertori local'}</strong>
-            <span>{songs.length} cants al dispositiu{lastSync ? ' · Última comprovació ' + new Date(lastSync).toLocaleTimeString('ca-ES') : ''}</span>
+            <span>{songs.length} {android ? 'cants al dispositiu' : 'cants'}{lastSync ? ' · Última comprovació ' + new Date(lastSync).toLocaleTimeString('ca-ES') : ''}</span>
             <span>{session.permanent ? 'Sessió permanent en aquest dispositiu' : 'Sessió temporal fins al '+new Date(session.expiry).toLocaleString('ca-ES')}</span>
+            {!android && <span>{offline ? 'Es pot obrir sense connexió en aquest navegador'
+              : session.copyIssue || 'Encara no es pot obrir sense connexió'}</span>}
           </div>}
           <h3>Repertori compartit</h3>
+          <ReviewPanel songs={songs} />
           <p>
             Hi ha {songs.length} partitures i {masses.length} misses. Tothom amb la contrasenya pot afegir,
             modificar i eliminar contingut. Els canvis es desen al servidor.
@@ -1039,7 +1119,7 @@ function App({ session, leave }: { session: Session; leave: () => void }) {
                     'Això substituirà el repertori i les misses de TOTHOM per ' +
                       copy.songs.length +
                       ' cants i ' +
-                      copy.masses.length +
+                      celebrations(copy.masses).length +
                       ' misses?',
                   )
                 ) {
@@ -1060,8 +1140,10 @@ function App({ session, leave }: { session: Session; leave: () => void }) {
           )}
           <h3>Accés</h3>
           {android ? <p>{session.permanent ? 'Pots obrir el cançoner sense cobertura. En tancar la sessió hauràs de tornar a identificar-te.' : 'Per activar la sessió permanent, torna a entrar amb «Mantén la sessió oberta» activat.'} Els canvis pendents se sincronitzen en recuperar la connexió. La sincronització s’atura durant el mode missa.</p> : <p>
-            Cal connexió per entrar i desar canvis. Pots continuar llegint les partitures ja obertes si perds
-            la connexió. Cada sessió dura un màxim de 10 hores.
+            {session.remember
+              ? 'Pots obrir Cantus sense connexió en aquest navegador fins que caduqui la sessió. Els canvis pendents s’envien en recuperar la connexió. En tancar la sessió s’esborra la còpia de les partitures.'
+              : 'Aquesta sessió dura un màxim de 10 hores i no es pot obrir sense connexió. Per poder-ho fer, torna a entrar amb «Recorda’m durant 30 dies» marcat.'}
+            {' '}Les anotacions del faristol es desen només en aquest navegador.
           </p>}
           {install && (
             <button
@@ -1076,8 +1158,9 @@ function App({ session, leave }: { session: Session; leave: () => void }) {
           )}
           <h3>Dreceres</h3>
           <p>
-            Fes clic a la partitura per saltar a una nota. L’espai inicia o pausa l’assaig. Les fletxes
-            canvien de compàs o de cant durant la missa. Esc surt del mode missa.
+            Fes clic a la partitura per saltar a una nota. L’espai inicia o pausa l’assaig i les fletxes
+            canvien de compàs. Al faristol, l’espai, les fletxes i AvPàg i RePàg giren full. Esc mostra les
+            eines i, si el tornes a prémer, surt del mode missa.
           </p>
         </Modal>
       )}
@@ -1109,7 +1192,10 @@ function Cantus() {
     }
     start().catch(() => {}).finally(() => { if (active) setRestoring(false) })
     const changed = (event: StorageEvent) => {
-      if ((event.key === sessionKey || event.key === null) && !event.newValue) enter(undefined)
+      if ((event.key === sessionKey || event.key === null) && !event.newValue) {
+        enter(undefined)
+        void sessionClosed().catch(() => {})
+      }
     }
     window.addEventListener('storage', changed)
     return () => {
@@ -1118,8 +1204,8 @@ function Cantus() {
     }
   }, [])
   if (restoring) return <main className="entry"><section role="status">Obrint el repertori…</section></main>
-  function leave() {
-    void forget().catch(() => alert('No s’ha pogut eliminar la sessió local.'))
+  function leave(discardEdits = false) {
+    void forget(discardEdits).catch(() => alert('No s’ha pogut eliminar la sessió local.'))
     enter(undefined)
   }
   return session ? <App session={session} leave={leave} /> : <Entry enter={enter} />

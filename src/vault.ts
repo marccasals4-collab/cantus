@@ -76,3 +76,14 @@ export async function mergeInk(lines:[string,unknown][]){
     tx.onabort=()=>fail(Error('No hi ha prou espai per recuperar les anotacions.'))
   })
 }
+
+export async function names(prefix: string) {
+  const database = await db()
+  return new Promise<string[]>((resolve, reject) => {
+    const range = IDBKeyRange.bound(prefix, prefix + '\uffff')
+    const req = database.transaction('vault').objectStore('vault').getAllKeys(range)
+    req.onsuccess = () => resolve(req.result.filter((k): k is string => typeof k === 'string'))
+    req.onerror = () => reject(req.error)
+  })
+}
+export const discard = (id: string) => record(id, null)
