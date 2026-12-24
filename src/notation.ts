@@ -31,17 +31,18 @@ export function indications(doc: Document) {
       bars[i]?.prepend(start)
     }
   }
-  return {cues,christmas}
+  return {cues,christmas,voltas:!!doc.querySelector('ending')}
 }
 
 export function spaceMusic(svg:SVGSVGElement, systems:System[], zoom:number,
-  anchors:{row:number;x:number}[], cues:Cue[], christmas:boolean) {
+  anchors:{row:number;x:number}[], cues:Cue[], christmas:boolean, voltas:boolean) {
   const width = svg.viewBox.baseVal.width
   if (!width || !systems.length) return []
   const boundaries = systems.slice(1).map((s,i)=>(s.top + systems[i].bottom)/(2*zoom))
   const rows = systems.map(()=>({top:Infinity,bottom:-Infinity,nodes:[] as SVGGraphicsElement[]}))
   // Keep the entire volta bracket above the chord lane, including its number.
-  for(const bar of svg.querySelectorAll('g.vf-measure')){
+  // Without voltas, the same thin lines are tuplet brackets and stay in place.
+  if(voltas) for(const bar of svg.querySelectorAll('g.vf-measure')){
     const endings=bar.querySelectorAll<SVGElement>(':scope > rect[height="15"],:scope > rect[height="1"],:scope > text[font-size="9pt"]')
 
     for(const n of endings) {
