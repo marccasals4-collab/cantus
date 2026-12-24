@@ -258,7 +258,7 @@ export async function scorePDF(song: Song, chords = true) {
         let score = await engrave(target, xml, piece, 1)
         // Do not leave the last bar alone in its own system.
         const [before = 0, last] = score.bars.slice(-2)
-        if (!josep && last === 1 && before > 3) {
+        if (!josep && last === 1 && before > 2) {
           const total = score.bars.reduce((a, b) => a + b, 0)
           target.replaceChildren()
           score = await engrave(target, xml, piece, 1, false, total - (before > 6 ? 3 : 2))

@@ -108,7 +108,7 @@ export async function engrave(
     const offsets=spaceMusic(svg,systems,zoom,anchors,signs)
     // A long recited text squeezed into the end of a system starts a new one.
     const small = breakAt || christmas || example ? undefined
-      : Array.from(svg.querySelectorAll<SVGTextElement>('.lyrics text')).find((t) => parseFloat(t.getAttribute('font-size') || '20') < 14.5)
+      : Array.from(svg.querySelectorAll<SVGTextElement>('.lyrics text')).find((t) => parseFloat(t.getAttribute('font-size') || '20') < 16)
     const bar = small ? anchors.findLastIndex((a) => a?.row === Number(small.dataset.row) && a.x <= Number(small.getAttribute('x'))) : 0
     if (bar > 0 && anchors[bar - 1]?.row === anchors[bar].row) {
       el.replaceChildren()
