@@ -73,7 +73,7 @@ El mòbil desa l’autorització xifrada al dispositiu i renova l’accés al se
 
 El cançoner i les misses se sincronitzen en obrir l’aplicació, recuperar connexió o tornar al primer pla i cada 15 segons durant l’ús. Mentre l’aplicació és en mode missa la partitura es manté estable. Si dos dispositius editen la mateixa versió alhora, desa una còpia dels canvis abans d’actualitzar. El servidor evita sobreescriure’ls.
 
-Mantén premut un cant per obrir les accions ràpides. Al faristol, toca els laterals o llisca per passar full. Amplia amb dos dits i mou la partitura amb un. Toca el centre per restablir l’ampliació o desactivar el retall de marges, especialment si hi ha anotacions arran de la vora. L’original imprès es conserva.
+Mantén premut un cant per obrir les accions ràpides. Al faristol, toca els laterals o llisca per passar full. Amplia amb dos dits i mou la partitura amb un. Toca el centre per restablir l’ampliació. A **Vista** pots desactivar el retall de marges, especialment si hi ha anotacions arran de la vora. L’original imprès es conserva.
 
 A **Configuració → Còpia personal** pots desar un fitxer .cantus xifrat amb una clau pròpia. Inclou el repertori, les misses, les anotacions, les pàgines i les opcions del faristol. Guarda la clau i el fitxer separadament. La recuperació personal conserva el repertori compartit i permet extreure’n una còpia en ZIP per separat. Les còpies automàtiques d’anotacions i preferències són locals i es perden si esborres les dades o desinstal·les l’aplicació.
 
@@ -101,14 +101,17 @@ L’APK de depuració serveix per a proves internes. La signatura de distribuci�
 
 - En mode missa, toca el 30 % esquerre per tornar, la zona central fins al 60 % per veure les eines i el 40 % dret per avançar. Amb «Bloqueja» el pedal continua actiu. Per sortir amb el botó Enrere, obre les eines, desbloqueja si cal i torna a prémer Enrere.
 - Els pedals que emulen un teclat poden enviar Page Up/Down o les fletxes. Una tecla mantinguda no fa salts successius. Comprova l’assignació del pedal abans de tocar.
-- En horitzontal pots llegir un o dos fulls. Si anotes el segon i gires la tauleta, es conserva aquest full. Les eines d’anotació es poden moure a l’altre extrem de la pantalla.
+- El botó **Vista** tria com es llegeix en horitzontal. «Dos fulls» ho mostra tot sense girar en els cants de dos fulls. «Mig full ampliat» engrandeix la música i avança per parts, sempre entre sistemes. «Un full» mostra el full sencer. Cada dispositiu recorda la seva tria.
+- «Gir per meitats» fa el gir en dos tocs. El primer mostra el començament del full següent al lloc de la música ja tocada i no mou la resta. El segon completa el gir. Per tornar enrere n’hi ha prou amb un toc.
+- La numeració discreta de dalt a la dreta indica el full. Una fletxa avall vol dir que el full continua.
+- Si anotes el segon i gires la tauleta, es conserva aquest full. Les eines d’anotació es poden moure a l’altre extrem de la pantalla.
 - Activa «Només llapis» si Android reconeix el llapis com a tal. Si tens un llapis capacitiu passiu que simula un dit, deixa l’opció desactivada. Les anotacions es desen al dispositiu i corresponen a la versió i al transport de la partitura.
 
 ### Preparació de la missa
 
 Cantus mostra la pròxima missa al cançoner i en maqueta les partitures quan fa una estona que ningú toca la pantalla. «A punt sense connexió» indica que tots els fulls són al dispositiu. Des del faristol, toca el centre i obre **Índex** per anar a qualsevol cant.
 
-La web i l’aplicació d’Android es compilen amb el mateix codi i comparteixen el faristol, l’índex i la pròxima missa. La web necessita connexió per entrar i no desa la missa al dispositiu. `npm run test:web` prova la web amb un servei simulat.
+La web i l’aplicació d’Android es compilen amb el mateix codi i comparteixen el faristol, l’índex i la pròxima missa. La web necessita connexió per entrar i no desa la missa al dispositiu. `npm run test:web` prova la web amb un servei simulat i `npm run test:views` prova les vistes del faristol.
 
 Si dos dispositius canvien cants o misses diferents, Cantus uneix els canvis. Si han canviat el mateix element, conserva els canvis locals i demana què cal fer.
 
