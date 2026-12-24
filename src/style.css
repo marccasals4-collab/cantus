@@ -1455,10 +1455,13 @@ audio {
 .entryInput {display:flex;align-items:center;gap:8px; padding:6px 9px 6px 15px; border:1px solid #b5c5b9; border-radius:10px; background:white; margin:9px 0 18px; color:#4e6f61}
 .entryInput:focus-within {outline:2px solid #bc943f}
 .entryInput input {padding:0;flex:1;min-width:0;border:0;outline:0;background:white; font-size:17px}
-.entry .remember {display:flex;align-items:center;gap:10px;font-size:15px;cursor:pointer;margin:0 0 20px}
+.entry .remember {display:flex;flex-direction:row;align-items:center;gap:10px;font-size:15px;cursor:pointer;margin:0 0 20px}
 .entry .remember input {width:18px;height:18px;flex:none;margin:0;accent-color:var(--green);cursor:pointer}
 .entry [role=alert] {margin-bottom:14px;color:#963c26;font-size:15px}
 .entry .primary {width:100%;font-size:16px;min-height:48px}
+.entry .offlineHint {margin:-8px 0 18px;font-size:13px;line-height:1.4}
+.syncCard {display:grid;gap:6px;border-left:3px solid var(--green);padding:3px 12px;font-size:14px;line-height:1.35}
+.syncCard span {color:#465f56;font-size:13px}
 .syncWarning {display:flex;gap:10px;align-items:center;justify-content:center; flex-wrap:wrap;font-size:14px}
 .syncWarning button {text-decoration:underline}
 

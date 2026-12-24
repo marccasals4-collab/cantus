@@ -11,7 +11,8 @@
     "portable": "node portable.mjs",
     "test:tablet": "node --experimental-strip-types tests/tablet.mjs",
     "test:web": "node --experimental-strip-types tests/web.mjs && node --experimental-strip-types tests/longsong.mjs",
-    "test:views": "node --experimental-strip-types tests/views.mjs"
+    "test:views": "node --experimental-strip-types tests/views.mjs",
+    "test:offline": "node --experimental-strip-types tests/offline.mjs"
   },
   "dependencies": {
     "@capacitor/android": "8.7.1",
