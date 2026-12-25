@@ -1,12 +1,9 @@
 ## Novetats
 
-- Plantilles de missa: comença cada missa amb la vostra estructura i tria només els cants que canvien.
-- Full per a l’assemblea en PDF, amb la lletra dels cants de la missa.
-- Reproducció amb o sense repeticions, voltes, D.C. i D.S.
-- So d’orgue nou, enregistrat de tubs reals, amb més ressonància d’església.
-- Faristol més àgil: mig full ampliat, gir per meitats, índex i pròxima missa preparada sense connexió.
-- Acords col·locats al seu temps i correcció dels fulls que no s’obrien en passar a un cant més curt.
-- Els canvis fets en dos dispositius s’uneixen si no toquen el mateix cant o la mateixa missa.
+- Partitures més netes: la lletra ja no toca notes ni pliques, i els cants de ritme lliure ja no porten un compàs inventat.
+- Als PDF, l’últim compàs no queda sol en una línia i les estrofes de sota no es tallen.
+- El signe 𝄋 i les caselles de repetició es llegeixen bé.
+- La comprovació del repertori reconeix els cants corregits segons el cantoral.
 
 Instal·la-la sobre la versió actual, sense desinstal·lar-la. A Cantus, obre Configuració i prem «Comprova si hi ha actualitzacions».
 
