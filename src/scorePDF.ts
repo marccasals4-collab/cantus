@@ -2,6 +2,7 @@ import { paginate } from './pagination'
 import { PDFDocument, PageSizes, StandardFonts, degrees, rgb, type PDFPage, type PDFFont } from 'pdf-lib'
 import { documentOf, readScore, transpose, type Song } from './music'
 import { engrave } from './Score'
+import { reflow } from './notation'
 
 const [width, height] = PageSizes.A4
 const margin = 39,
@@ -47,10 +48,10 @@ function arrange(
   const sizes = systems.map((s) => s.bottom - s.top)
   const scale = Math.min(inner / (right - left), 0.58, (bottom - header) / Math.max(...sizes))
   const pages = (ratio: number) =>
-    paginate(sizes.map((h) => h * ratio).concat(extra), bottom - header, bottom - 67, 17)
+    paginate(sizes.map((h) => h * ratio).concat(extra), bottom - header, bottom - 67, 14)
   const ends = pages(scale)
   // A small reduction can save a page, keeping the staff at a readable size.
-  for (let i = 1; i <= 9; i++) {
+  for (let i = 1; i <= 13; i++) {
     const ratio = scale * (1 - i / 100)
     if (ratio < 0.419) break
     const compact = pages(ratio)
@@ -74,11 +75,20 @@ export async function scorePDF(song: Song, chords = true) {
   pdf.setCreator('Cantus')
   if (song.author) pdf.setAuthor(song.author)
   const clean = (s: string) => s.replace(/\s+/gu, ' ').trim()
+  const face = (font: PDFFont, size: number) =>
+    (font === italic ? 'italic ' : '') +
+    (font === bold ? 'bold ' : '') +
+    size +
+    'px ' +
+    (font === sans ? 'Arial' : '"Times New Roman",serif')
+  const ruler = document.createElement('canvas').getContext('2d')!
   function measure(font: PDFFont, text: string, size: number) {
     try {
       return font.widthOfTextAtSize(text, size)
     } catch {
-      return text.length * size * 0.61
+      // Drawn with the browser's fonts below, so measure it with them too.
+      ruler.font = face(font, 100)
+      return (ruler.measureText(text).width * size) / 100
     }
   }
   // The standard PDF fonts cover Catalan. Render unsupported symbols (e.g. elisions)
@@ -101,12 +111,7 @@ export async function scorePDF(song: Song, chords = true) {
     } catch {
       const canvas = document.createElement('canvas'),
         ctx = canvas.getContext('2d')!
-      const style =
-        (font === italic ? 'italic ' : '') +
-        (font === bold ? 'bold ' : '') +
-        fs * 6 +
-        'px ' +
-        (font === sans ? 'Arial' : '"Times New Roman",serif')
+      const style = face(font, fs * 6)
       ctx.font = style
       canvas.width = Math.ceil(ctx.measureText(value).width + fs * 3)
       canvas.height = Math.ceil(fs * 12)
@@ -210,7 +215,7 @@ export async function scorePDF(song: Song, chords = true) {
         fs = 10.75
       const stanzas: string[][] = []
       for (const verse of verses) {
-        for (const block of verse.split(/\n\s*\n|\n(?=\d+[.)]\s)/)) {
+        for (const block of reflow(verse).split(/\n\s*\n|\n(?=\d+[.)]\s)/)) {
           const rows: string[] = []
           for (const sentence of block.split(/\n(?!\s)/)) {
             let running = ''
@@ -245,11 +250,19 @@ export async function scorePDF(song: Song, chords = true) {
         while (count < stanzas.length && balance(stanzas.slice(0, count + 1)).height < bottom - 75) count++
         blocks.push(balance(stanzas.splice(0, count)))
       }
+      const josep = xml.includes("Estrofes 1, 3, 5 i 7")
       const compose = async (w: number) => {
         const target = document.createElement('div')
         box.append(target)
         target.style.width = w + 'px'
-        const score = await engrave(target, xml, piece, 1)
+        let score = await engrave(target, xml, piece, 1)
+        // Do not leave the last bar alone in its own system.
+        const [before = 0, last] = score.bars.slice(-2)
+        if (!josep && last === 1 && before > 2) {
+          const total = score.bars.reduce((a, b) => a + b, 0)
+          target.replaceChildren()
+          score = await engrave(target, xml, piece, 1, false, total - (before > 6 ? 3 : 2))
+        }
         return arrange(
           target.querySelector('svg')!,
           score.systems,
@@ -258,7 +271,6 @@ export async function scorePDF(song: Song, chords = true) {
 
         )
       }
-      const josep = xml.includes("Estrofes 1, 3, 5 i 7")
       let layout = await compose(josep ? 1300 : 1100)
       if (!josep && layout.ends.length > 1) {
         const compact = await compose(1280)
@@ -349,7 +361,7 @@ export async function scorePDF(song: Song, chords = true) {
                   ? 'M' + n('x1') + ' ' + n('y1') + 'L' + n('x2') + ' ' + n('y2')
                   : 'M' + attr('points') + (node.tagName === 'polygon' ? 'Z' : ''))
               page.drawSvgPath(path, {
-                x,
+                x: x + Number(node.dataset.dx || 0) * k,
                 y: height - origin,
                 scale: k,
                 color: fill,
