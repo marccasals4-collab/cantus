@@ -1,5 +1,5 @@
 import { placeChords } from './chords'
-import { indications, spaceMusic } from './notation'
+import { indications, spaceMusic, tidy } from './notation'
 import { margins } from './margins'
 import { android, saveDocument } from './device'
 import { useEffect, useRef, useState } from 'react'
@@ -7,11 +7,39 @@ import { transpose, readScore, keyLabel, type Piece, type Song } from './music'
 import worker from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'
 
 type Marker = { x: number; y: number; h: number; t: number }
-export async function engrave(el: HTMLElement, xml: string, piece: Piece, zoom: number, example = false) {
-  const { OpenSheetMusicDisplay } = await import('opensheetmusicdisplay')
+let roomy = false
+export async function engrave(
+  el: HTMLElement,
+  xml: string,
+  piece: Piece,
+  zoom: number,
+  example = false,
+  breakAt = 0,
+): Promise<{ marks: Marker[]; systems: { top: number; bottom: number }[]; bars: number[] }> {
+  const { OpenSheetMusicDisplay, SkyBottomLineCalculator } = await import('opensheetmusicdisplay')
+  if (!roomy) {
+    // The renderer looks for free space only right below each syllable, and
+    // misses the note stem at its edge. Look a little further to each side.
+    roomy = true
+    const lines = SkyBottomLineCalculator.prototype
+    const lowest = lines.getBottomLineMaxInRange
+    lines.getBottomLineMaxInRange = function (from, to) {
+      return lowest.call(this, from - 0.9, to + 0.4)
+    }
+  }
   const doc = new DOMParser().parseFromString(xml, 'application/xml')
+  tidy(doc)
   placeChords(doc)
-  const {cues, christmas, voltas} = indications(doc)
+  const signs = indications(doc)
+  const { christmas } = signs
+  if (breakAt) {
+    doc.querySelectorAll('print[new-system]').forEach((p) => p.removeAttribute('new-system'))
+    for (const part of doc.querySelectorAll('score-partwise > part')) {
+      const start = doc.createElement('print')
+      start.setAttribute('new-system', 'yes')
+      part.querySelectorAll(':scope > measure')[breakAt]?.prepend(start)
+    }
+  }
   const osmd = new OpenSheetMusicDisplay(el, {
     backend: 'svg',
     autoResize: false,
@@ -25,7 +53,7 @@ export async function engrave(el: HTMLElement, xml: string, piece: Piece, zoom: 
     drawMeasureNumbersOnlyAtSystemStart: true,
     drawMetronomeMarks: false,
     disableCursor: true,
-    newSystemFromXML: (christmas || example) && el.clientWidth / zoom > 830,
+    newSystemFromXML: !!breakAt || ((christmas || example) && el.clientWidth / zoom > 830),
     defaultColorMusic: '#19201e',
   })
   Object.assign(osmd.EngravingRules, {
@@ -77,14 +105,24 @@ export async function engrave(el: HTMLElement, xml: string, piece: Piece, zoom: 
   const tops = systems.map(s=>s.top)
   const svg=el.querySelector('svg')
   if(svg){
-    const offsets=spaceMusic(svg,systems,zoom,anchors,cues,christmas,voltas)
+    const offsets=spaceMusic(svg,systems,zoom,anchors,signs)
+    // A long recited text squeezed into the end of a system starts a new one.
+    const small = breakAt || christmas || example ? undefined
+      : Array.from(svg.querySelectorAll<SVGTextElement>('.lyrics text')).find((t) => parseFloat(t.getAttribute('font-size') || '20') < 16)
+    const bar = small ? anchors.findLastIndex((a) => a?.row === Number(small.dataset.row) && a.x <= Number(small.getAttribute('x'))) : 0
+    if (bar > 0 && anchors[bar - 1]?.row === anchors[bar].row) {
+      el.replaceChildren()
+      return engrave(el, xml, piece, zoom, example, bar)
+    }
     for (const mark of marks) {
       const i=tops.findIndex(y=>Math.abs(mark.y+scale*.9-y)<.01)
       mark.y+=offsets[i]||0
     }
   }
   marks.sort((a, b) => a.t - b.t)
-  return { marks, systems }
+  // How many bars each system holds, so the PDF can avoid a lonely last bar.
+  const bars = systems.map((_, i) => anchors.filter((a) => a?.row === i).length)
+  return { marks, systems, bars }
 }
 
 async function renderPdf(el: HTMLElement, pdf: Blob, cancelled: () => boolean, printing = false) {
