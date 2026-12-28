@@ -37,6 +37,14 @@ export function tidy(doc: Document) {
     time.replaceChildren(beats, type)
     time.setAttribute('print-object', 'no')
   }
+  // Two joined syllables under one note carry two marks, but the renderer reads
+  // only the first one and would lose the hyphen before or after them.
+  for (const lyric of doc.querySelectorAll('lyric')) {
+    const marks = Array.from(lyric.querySelectorAll('syllabic'))
+    if (marks.length < 2) continue
+    const joined = /middle|end/.test(marks[0].textContent || ''), open = /begin|middle/.test(marks.at(-1)!.textContent || '')
+    marks[0].textContent = joined ? open ? 'middle' : 'end' : open ? 'begin' : 'single'
+  }
   // One fermata for each staff and beat, however many voices carry it.
   for (const measure of doc.querySelectorAll('part > measure')) {
     if (measure.querySelectorAll('fermata').length < 2) continue
@@ -109,6 +117,54 @@ export function indications(doc: Document) {
   return {cues,christmas,voltas,segno:!!doc.querySelector('segno'),toCoda:!!doc.querySelector('[tocoda]')}
 }
 
+// Every word split between notes needs its hyphen, also where the renderer had
+// no room for it before the syllables were spaced.
+function hyphenate(svg:SVGSVGElement,width:number) {
+  for(const staff of svg.querySelectorAll('g.staffline')){
+    const words=Array.from(staff.querySelectorAll<SVGTextElement>('.lyrics text'))
+      .map(t=>({t,b:t.getBBox(),y:Number(t.getAttribute('y'))}))
+    const dashes=Array.from(staff.querySelectorAll<SVGTextElement>('.dash text'))
+      .map(t=>({t,b:t.getBBox(),y:Number(t.getAttribute('y'))}))
+    const bars=Array.from(staff.querySelectorAll<SVGPathElement>('g.vf-measure > path:first-of-type')).map(p=>p.getBBox().x)
+    for(const {t,b,y} of words){
+      if(!t.dataset.join) continue
+      let from=b.x+b.width
+      const next=Math.min(Infinity,...words.filter(w=>Math.abs(w.y-y)<9 && w.b.x>b.x+.1).map(w=>w.b.x))
+      const last=next===Infinity
+      let to=last ? Math.min(width-2,from+11) : next
+      const drawn=dashes.filter(d=>{
+        const x=d.b.x+d.b.width/2
+        return Math.abs(d.y-y)<9 && x>from-1 && (last || x<to+1)
+      })
+      // A hyphen on top of a barline cannot be seen.
+      const hidden=(d:DOMRect)=>bars.some(x=>x>d.x-2 && x<d.x+d.width+2)
+      if(drawn.some(d=>!hidden(d.b))) {
+        for(const d of drawn) if(hidden(d.b)) d.t.remove()
+        continue
+      }
+      for(const d of drawn) d.t.remove()
+      const bar=bars.find(x=>x>from-1 && x<to+1)
+      if(bar!==undefined){
+        if(bar-from>=6 || bar-from>=to-bar) to=Math.min(to,bar)
+        else from=bar
+      }
+      const dash=t.cloneNode() as SVGTextElement
+      delete dash.dataset.join
+      dash.textContent='-'
+      const g=document.createElementNS('http://www.w3.org/2000/svg','g')
+      g.setAttribute('class','vf-text dash')
+      g.append(dash)
+      staff.append(g)
+      // A shorter hyphen is better than a missing one.
+      const size=parseFloat(t.getAttribute('font-size')||'20'), wide=dash.getBBox().width
+      const scale=Math.max(.5,Math.min(1,(to-from-1)/wide))
+      if(scale<1) dash.setAttribute('font-size',size*scale+'px')
+      dash.setAttribute('x',String((from+to-wide*scale)/2))
+      if(scale<1) dash.setAttribute('y',String(y-size*(1-scale)*.22))
+    }
+  }
+}
+
 export function spaceMusic(svg:SVGSVGElement, systems:System[], zoom:number,
   anchors:{row:number;x:number}[], {cues,voltas,segno,toCoda}:ReturnType<typeof indications>) {
   const width = svg.viewBox.baseVal.width
@@ -170,34 +226,36 @@ export function spaceMusic(svg:SVGSVGElement, systems:System[], zoom:number,
     const area=limitsByText.get(sorted[0].t)
     if(sorted.length<2 && !area) continue
     const lo=area?.start??6
-    let hi=area?.end??(width-7)
-    const gap=3
+    // A word that goes on in the next bar keeps its hyphen before the barline.
+    let hi=(area?.end??(width-7))-(area && sorted.at(-1)!.t.dataset.join ? 6 : 0)
+    // Leave room for the hyphen between two syllables of the same word.
+    const gaps=sorted.map(x=>x.t.dataset.join ? 10 : 3)
     // Allow long reciting syllables to use the space before their note.
     // Balance a crowded line backwards from its right margin.
-    const total=sorted.reduce((n,x)=>n+x.b.width+gap,0)
+    const total=sorted.reduce((n,x,i)=>n+x.b.width+gaps[i],0)-gaps.at(-1)!
     // A very short bar may borrow the free space before the next syllable.
-    if(area && total-gap>hi-lo){
+    if(area && total>hi-lo){
       const y=sorted[0].t.getAttribute('y')
       const next=Math.min(width-6,...Array.from(limitsByText.keys())
         .filter(t=>t.getAttribute('y')===y && !line.includes(t)).map(t=>t.getBBox().x).filter(x=>x>hi))
-      hi=Math.max(hi,Math.min(next-6,lo+total-gap))
+      hi=Math.max(hi,Math.min(next-6,lo+total))
     }
-    const scale=Math.min(1,(hi-lo)/Math.max(1,total-gap))
+    const scale=Math.min(1,(hi-lo)/Math.max(1,total))
     let stop=hi
     const limits:number[]=[]
     for(let i=sorted.length-1;i>=0;i--){
       limits[i]=stop-sorted[i].b.width*scale
-      stop=limits[i]-gap
+      stop=limits[i]-(gaps[i-1]??0)
     }
     let previous=lo
     for(let i=0;i<sorted.length;i++){
       const {t,b}=sorted[i]
       const next=sorted[i+1]?.b.x??(width-6)
-      const natural=Math.min(b.x,next-b.width*scale-gap)
+      const natural=Math.min(b.x,next-b.width*scale-gaps[i])
       const start=Math.max(previous,Math.min(limits[i],Math.max(natural,b.x-Math.max(8,b.width*.32))))
       if(scale<1) t.setAttribute('font-size',String(parseFloat(t.getAttribute('font-size')||'20')*scale)+'px')
       t.setAttribute('x',String(start))
-      previous=start+b.width*scale+gap
+      previous=start+b.width*scale+gaps[i]
     }
   }
   // Joined vowels (‿) come from another font and get their own baseline.
@@ -264,6 +322,7 @@ export function spaceMusic(svg:SVGSVGElement, systems:System[], zoom:number,
     const b=t.getBBox()
     if(syllables.some(x=>Math.abs(x.y-b.y)<9 && x.x<b.x+b.width+1 && b.x<x.x+x.width+1)) t.remove()
   }
+  hyphenate(svg,width)
   for(const t of svg.querySelectorAll<SVGTextElement>('.vf-text text')){
     if(!/^(?:mp|mf|p{1,3}|f{1,3})$/.test(t.textContent||'')) continue
     const b=t.getBBox()
