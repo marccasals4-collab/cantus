@@ -9,8 +9,7 @@ export type Sound = OrganVoice | 'Piano'
 export type Hands = 'Dues mans' | 'Mà dreta' | 'Mà esquerra'
 let organ: ReturnType<typeof createOrgan>
 let pianoWave: PeriodicWave
-function soundNote(bus: GainNode, midi: number, start: number, len: number, voice: Sound, hand: number) {
-  if (voice !== 'Piano') return organ.play(bus,midi,start,len,voice,hand)
+function pianoNote(bus: GainNode, midi: number, start: number, len: number, hand: number) {
   const osc = ctx.createOscillator(), envelope = ctx.createGain(), g = envelope.gain
   const parts = [0, 1, 0.42, 0.18, 0.11, 0.08, 0.04]
   pianoWave ??= ctx.createPeriodicWave(new Float32Array(parts.length), Float32Array.from(parts))
@@ -50,7 +49,7 @@ export function usePlayer(
   const [version, restart] = useState(0)
   function toggle() {
     if (!playing) {
-      ctx ||= new AudioContext({latencyHint:'playback'})
+      ctx ||= new AudioContext({latencyHint:.12})
       void ctx.resume()
       if (at.current >= end) seek(0)
     }
@@ -79,16 +78,23 @@ export function usePlayer(
     const speed = bpm / 60
     const out = (bus.current = ctx.createGain())
     out.gain.value = volume
-    const detach = voice === 'Piano' ? undefined : organ.connect(out,voice)
-    if (voice === 'Piano') out.connect(ctx.destination)
+    const stream = voice === 'Piano' ? undefined : organ.stream(out,voice,() => {
+      setPlaying(false)
+      alert('No s’ha pogut preparar l’orgue. Torna a obrir Cantus.')
+    })
+    if (!stream) out.connect(ctx.destination)
     let finished = false
     const audible=tones.filter(n=>hands==='Dues mans'||n.hand===(hands==='Mà dreta'?1:2))
     const events=voice==='Piano'?audible:phrasing(audible,speed)
-    const begin=ctx.currentTime+.06
+    const begin=stream?0:ctx.currentTime+.06
     const schedule=timeline(events,start,from,to,speed,!!loop,begin,
-      (note,time,duration)=>soundNote(out,note.midi+shift,time,duration,voice,note.hand))
+      (note,time,duration)=>stream
+        ? stream.play(note.midi+shift,time,duration,note.hand)
+        : pianoNote(out,note.midi+shift,time,duration,note.hand))
     function tick() {
-      const beat=schedule(ctx.currentTime)
+      const now=stream?stream.now():ctx.currentTime
+      stream?.pump(until=>schedule(now,until))
+      const beat=schedule(now,stream?0:undefined)
       if(beat===null){
         finished=true
         setPlaying(false)
@@ -103,9 +109,13 @@ export function usePlayer(
     const timer = setInterval(tick, 40)
     return () => {
       clearInterval(timer)
-      out.gain.cancelScheduledValues(ctx.currentTime)
-      out.gain.setTargetAtTime(0, ctx.currentTime, finished ? .085 : .006)
-      setTimeout(() => {out.disconnect(); detach?.()}, finished ? 420 : 60)
+      stream?.close()
+      // Al final de la peça, la ressonància ja preparada s’apaga sola.
+      if (!stream || !finished) {
+        out.gain.cancelScheduledValues(ctx.currentTime)
+        out.gain.setTargetAtTime(0, ctx.currentTime, finished ? .085 : stream ? .03 : .006)
+      }
+      setTimeout(() => out.disconnect(), finished ? (stream ? 4500 : 420) : stream ? 300 : 60)
       bus.current = null
     }
   }, [playing, ready, tones, end, bpm, shift, hands, voice, version, loop?.[0], loop?.[1]])

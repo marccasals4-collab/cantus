@@ -34,14 +34,13 @@ export function timeline(notes:Tone[], start:number, from:number, to:number,
   play:(n:Tone,time:number,length:number)=>void){
   const cycle=(to-from)/speed
   let base=first-(start-from)/speed, index=0, lower=start
-  return (now:number)=>{
+  return (now:number,ahead=now+1.6)=>{
     const elapsed=now-first+(start-from)/speed
     if(cycle<=0 || (!repeat && elapsed>=cycle))return null
     if(now>=base+cycle){
       base+=Math.floor((now-base)/cycle)*cycle
       lower=from;index=0
     }
-    const ahead=now+1.6
     while(base<ahead){
       while(index<notes.length){
         const n=notes[index]
