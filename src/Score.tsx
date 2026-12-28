@@ -105,6 +105,15 @@ export async function engrave(
   const tops = systems.map(s=>s.top)
   const svg=el.querySelector('svg')
   if(svg){
+    // Mark the syllables that need a hyphen, whether or not there is room yet.
+    for (const line of osmd.GraphicSheet.MusicPages.flatMap((p) => p.MusicSystems).flatMap((s) => s.StaffLines))
+      for (const measure of line.Measures)
+        for (const entry of measure.staffEntries)
+          for (const lyric of entry.LyricsEntries) {
+            const node = lyric.GraphicalLabel.SVGNode as Element | undefined
+            const text = node?.matches?.('text') ? node : node?.querySelector?.('text')
+            if (text && lyric.hasDashFromLyricWord()) (text as SVGTextElement).dataset.join = '1'
+          }
     const offsets=spaceMusic(svg,systems,zoom,anchors,signs)
     // A long recited text squeezed into the end of a system starts a new one.
     const small = breakAt || christmas || example ? undefined
