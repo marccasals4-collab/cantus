@@ -41,6 +41,8 @@ const draw = (xml, width = 1100) => p.evaluate(async ({ xml, width }) => {
     voltas: texts('.vf-measure > text[font-size="9pt"]').map((t) => t.text),
     all: texts('text'),
     lyrics: texts('.lyrics text'),
+    dashes: texts('.dash text'),
+    barlines: [...el.querySelectorAll('.vf-measure > path:first-of-type')].map((n) => box(n).l),
     chords: texts('.vf-text text[font-size="21px"]'),
     moved: [...el.querySelectorAll('[data-dx]')].map(box),
     stems: [...el.querySelectorAll('.vf-stem path')].map(box),
@@ -83,6 +85,25 @@ try {
   const recited = 'Aquest text de prova és molt llarg i es recita tot sobre una sola nota'
   const reciting = await draw(score(four, [bar(), bar(), bar(), bar(), bar(), bar(recited), bar()]), 900)
   assert.ok(reciting.lyrics.every((t) => t.size >= 16), JSON.stringify(reciting.lyrics.map((t) => t.size)))
+
+  // Every word split between notes shows its hyphen: in a crowded bar, across
+  // a barline and beside two joined syllables.
+  const eighths = (list) => list.map(([text, mark]) => note('E', 4, 1, lyric(text, mark))).join('')
+  const two = '<lyric number="1"><syllabic>end</syllabic><text>da</text><elision>‿</elision><syllabic>begin</syllabic><text>e</text></lyric>'
+  for (const width of [420, 1100]) {
+    const split = await draw(score(four, [
+      { xml: eighths([['trans', 'begin'], ['fron', 'middle'], ['terers', 'end'], ['can', 'begin']]) + low(4) },
+      { xml: eighths([['tem', 'end'], ['plens', 'single'], ['vi', 'begin']]) + note('E', 4, 1, two) + low(4) },
+      { xml: eighths([['ter', 'middle'], ['na', 'end'], ['pau', 'single'], ['ja', 'single']]) + low(4) },
+    ]), width)
+    for (const [a, b] of [['trans', 'fron'], ['fron', 'terers'], ['can', 'tem'], ['ter', 'na'], ['da‿e', 'ter']]) {
+      const from = split.lyrics.find((t) => t.text === a), to = split.lyrics.find((t) => t.text === b)
+      const sameLine = Math.abs(from.t - to.t) < 9
+      const dash = split.dashes.filter((d) => Math.abs(d.b - from.b) < 9 && d.l >= from.r - 1 && (!sameLine || d.r <= to.l + 1))
+      assert.ok(dash.some((d) => !split.barlines.some((x) => x > d.l && x < d.r)), width + ' ' + a + '-' + b)
+    }
+    assert.ok(!split.dashes.some((d) => split.lyrics.some((t) => Math.abs(t.b - d.b) < 9 && d.l < t.r - 1 && d.r > t.l + 1)))
+  }
 
   // Symbols missing from the PDF fonts keep their size.
   const pages = await p.evaluate(async (xml) => {
