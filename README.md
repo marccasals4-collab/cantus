@@ -57,7 +57,9 @@ A **Mans i instrument** pots triar l’**Orgue litúrgic**, que combina els dos 
 
 Les mostres són enregistraments de tubs reals de Lars Palo, del joc GrandOrgue demo V1, sota [CC BY-SA 2.5](https://creativecommons.org/licenses/by-sa/2.5/se/). L’autoria, els canvis i les condicions són a [src/pipes/LICENSE.md](src/pipes/LICENSE.md). Els fitxers es distribueixen amb Cantus per poder tocar sense connexió.
 
-Cada registre és un FLAC estèreo amb dotze notes, de la 30 a la 91 en numeració MIDI. Cada nota té l’atac, un bucle d’uns 1,3 segons i el final enregistrat en deixar anar la tecla. `ranks.json` n’indica els punts en segons. En acabar una nota, Cantus enllaça el final en fase amb el so sostingut. La reverberació s’afegeix en reproduir. Per refer els registres, descodifica els WavPack del paquet `grandorgue-demo` i executa `python3 src/pipes/prepare.py CARPETA`.
+Cada registre és un FLAC estèreo amb dotze notes, de la 30 a la 91 en numeració MIDI. Cada nota té l’atac, un bucle d’uns 1,3 segons i el final enregistrat en deixar anar la tecla. `ranks.json` n’indica els punts en segons. En acabar una nota, Cantus enllaça el final en fase amb el so sostingut. Per refer els registres, descodifica els WavPack del paquet `grandorgue-demo` i executa `python3 src/pipes/prepare.py CARPETA`.
+
+Cantus barreja les notes i la reverberació en un fil a part (`src/mixer.ts`), amb uns quatre segons d’antelació. El fil d’àudio només reprodueix blocs acabats, i així un mòbil lent no talla el so. Si el mòbil no hi arriba a temps, la música s’espera i continua al mateix punt.
 
 ## Desenvolupament
 

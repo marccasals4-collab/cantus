@@ -2,11 +2,14 @@ import cantUrl from './pipes/cant.flac'
 import dolcUrl from './pipes/dolc.flac'
 import bordoUrl from './pipes/bordo.flac'
 import pleUrl from './pipes/ple.flac'
-import ranks from './pipes/ranks.json'
+import ranks from './pipes/ranks.json' with { type: 'json' }
+import MixerWorker from './mixer.worker?worker&inline'
+import { BLOCK, type Note, type Rank } from './mixer'
+import type { Order, Piece } from './mixer.worker'
+
 export type OrganVoice = 'Orgue litúrgic' | 'Orgue suau' | 'Orgue ple'
 export const organVoices: OrganVoice[] = ['Orgue litúrgic', 'Orgue suau', 'Orgue ple']
 
-type Rank = keyof typeof ranks
 type Stop = { rank: Rank; gain: number }
 const urls: Record<Rank, string> = { cant: cantUrl, dolc: dolcUrl, bordo: bordoUrl, ple: pleUrl }
 // Combinació de registres de cada mà. La melodia sobresurt sense tapar el cor.
@@ -16,9 +19,21 @@ const registration: Record<OrganVoice, { right: Stop; left: Stop; room: number }
   'Orgue ple': { right: { rank: 'ple', gain: 0.062 }, left: { rank: 'ple', gain: 0.034 }, room: 0.24 },
 }
 
+// Segons de so preparat per endavant. Un mòbil ocupat amb una altra cosa no el talla.
+const reserve = 4
+
 export function createOrgan(ctx: BaseAudioContext) {
-  const banks: Partial<Record<Rank, AudioBuffer>> = {}
+  const rate = ctx.sampleRate
+  const banks = new Set<Rank>()
   const pending: Partial<Record<Rank, Promise<void>>> = {}
+  const worker = new MixerWorker()
+  const send = (order: Order, transfer: Transferable[] = []) => worker.postMessage(order, transfer)
+  let streams = 0
+  let receive: ((piece: Piece) => void) | undefined
+  let fail: (() => void) | undefined
+  worker.onmessage = ({ data }: MessageEvent<Piece>) => receive?.(data)
+  worker.onerror = () => fail?.()
+
   // Només es descodifiquen els jocs del registre triat, per estalviar memòria.
   function load(voice: OrganVoice) {
     const { right, left } = registration[voice]
@@ -32,7 +47,10 @@ export function createOrgan(ctx: BaseAudioContext) {
               const bank = await ctx.decodeAudioData(await response.arrayBuffer())
               const last = ranks[rank].pipes.at(-1)!
               if (bank.duration < last.tail + last.last - 0.01) throw Error('Mostres d’orgue incompletes')
-              banks[rank] = bank
+              const left = bank.getChannelData(0).slice(),
+                right = bank.getChannelData(1).slice()
+              send({ kind: 'bank', rank, samples: [left, right] }, [left.buffer, right.buffer])
+              banks.add(rank)
             })
             .catch((error) => {
               delete pending[rank]
@@ -42,32 +60,8 @@ export function createOrgan(ctx: BaseAudioContext) {
     ).then(() => {})
   }
   const ready = (voice: OrganVoice) =>
-    !!banks[registration[voice].right.rank] && !!banks[registration[voice].left.rank]
+    banks.has(registration[voice].right.rank) && banks.has(registration[voice].left.rank)
 
-  // Nau d’església: la cua s’enfosqueix a mesura que s’apaga, sense ecos marcats.
-  const room = ctx.createConvolver()
-  const rate = ctx.sampleRate
-  const impulse = ctx.createBuffer(2, Math.ceil(rate * 2.8), rate)
-  let seed = 937
-  for (let channel = 0; channel < 2; channel++) {
-    const samples = impulse.getChannelData(channel)
-    let one = 0,
-      two = 0,
-      energy = 0
-    for (let i = Math.floor(rate * 0.016); i < samples.length; i++) {
-      const t = i / rate - 0.016
-      seed = (Math.imul(1664525, seed) + 1013904223) | 0
-      const cut = 1 - Math.exp((-2 * Math.PI * (1100 + 6200 * Math.exp(-t / 0.45))) / rate)
-      one += (seed / 2147483648 - one) * cut
-      two += (one - two) * cut
-      const value = two * Math.exp(-2.75 * t) * Math.min(1, t / 0.045) * Math.min(1, (2.78 - t) * 4)
-      samples[i] = value
-      energy += value * value
-    }
-    for (let i = 0; i < samples.length; i++) samples[i] /= Math.sqrt(energy)
-  }
-  room.normalize = false
-  room.buffer = impulse
   // El limitador només actua en acords excepcionalment plens.
   const master = ctx.createDynamicsCompressor()
   master.threshold.value = -4
@@ -76,64 +70,52 @@ export function createOrgan(ctx: BaseAudioContext) {
   master.attack.value = 0.004
   master.release.value = 0.25
   master.connect(ctx.destination)
-  room.connect(master)
 
-  function connect(bus: GainNode, voice: OrganVoice) {
-    // Els baixos queden directes perquè els acords seguits es distingeixin.
-    const send = ctx.createBiquadFilter()
-    send.type = 'highpass'
-    send.frequency.value = 170
-    send.Q.value = -3
-    const wet = ctx.createGain()
-    wet.gain.value = registration[voice].room
-    bus.connect(master)
-    bus.connect(send).connect(wet).connect(room)
-    return () => {
-      send.disconnect()
-      wet.disconnect()
+  // Reproducció contínua per blocs. El temps comença a zero quan sona el primer.
+  function stream(out: GainNode, voice: OrganVoice, broken: () => void) {
+    const id = ++streams
+    let notes: Note[] = [],
+      origin: number | undefined,
+      made = 0,
+      asked = 0
+    out.connect(master)
+    send({ kind: 'start', id, rate, room: registration[voice].room })
+    fail = broken
+    receive = (piece) => {
+      if (piece.id !== id) return
+      const soon = ctx.currentTime + 0.05
+      // Si el mòbil no arriba a temps, la música s’espera en lloc de trencar-se.
+      if (origin === undefined || origin + piece.at < ctx.currentTime + 0.01)
+        origin = Math.round((soon - piece.at) * rate) / rate
+      const [left, right] = piece.samples
+      const buffer = ctx.createBuffer(2, left.length, rate)
+      buffer.getChannelData(0).set(left)
+      buffer.getChannelData(1).set(right)
+      const source = ctx.createBufferSource()
+      source.buffer = buffer
+      source.connect(out)
+      source.start(origin + piece.at)
+      made = piece.at + left.length / rate
+    }
+    const now = () => (origin === undefined ? 0 : Math.max(0, Math.min(made, ctx.currentTime - origin)))
+    return {
+      now,
+      play(midi: number, at: number, length: number, hand: number) {
+        notes.push({ ...registration[voice][hand === 1 ? 'right' : 'left'], midi, at, length })
+      },
+      // Demana més so quan ja ha arribat l’anterior. «schedule» hi afegeix les notes que falten.
+      pump(schedule: (until: number) => void) {
+        const blocks = Math.round((asked * rate) / BLOCK)
+        if (made < asked - 0.001 || asked - now() > reserve) return
+        asked = ((blocks + (blocks < 8 ? 4 : 8)) * BLOCK) / rate
+        schedule(asked)
+        send({ kind: 'more', id, notes, until: asked })
+        notes = []
+      },
+      close() {
+        if (streams === id) receive = fail = undefined
+      },
     }
   }
-
-  function play(bus: GainNode, midi: number, when: number, length: number, voice: OrganVoice, hand: number) {
-    const { rank, gain } = registration[voice][hand === 1 ? 'right' : 'left']
-    const buffer = banks[rank]
-    if (!buffer) return
-    const { level, pipes } = ranks[rank]
-    const sample = pipes.reduce((a, b) => (Math.abs(b.key - midi) < Math.abs(a.key - midi) ? b : a))
-    const speed = (440 * 2 ** ((midi - 69) / 12)) / sample.pitch
-    const [from, to] = sample.loop
-    const loud = gain * level * Math.max(0.5, Math.min(1, 1 - (midi - 62) * 0.012))
-    const end = when + Math.max(0.03, length)
-    const source = ctx.createBufferSource()
-    source.buffer = buffer
-    source.playbackRate.value = speed
-    source.loop = true
-    source.loopStart = from
-    source.loopEnd = to
-    const held = ctx.createGain()
-    held.gain.setValueAtTime(loud, when)
-    held.gain.setValueAtTime(loud, end)
-    held.gain.linearRampToValueAtTime(0, end + 0.04)
-    source.connect(held).connect(bus)
-    source.start(when, sample.at)
-    source.stop(end + 0.05)
-
-    // En deixar la tecla sona el final gravat del mateix tub, en fase amb la nota.
-    let position = sample.at + (end - when) * speed
-    if (position > to) position = from + ((position - from) % (to - from))
-    const period = 1 / sample.pitch
-    const ahead = (((position - sample.match) % period) + period) % period
-    const tail = ctx.createBufferSource()
-    tail.buffer = buffer
-    tail.playbackRate.value = speed
-    const release = ctx.createGain()
-    const strength = loud * Math.min(1, 0.3 + length / 0.35)
-    release.gain.setValueAtTime(0, end)
-    release.gain.linearRampToValueAtTime(strength, end + 0.04)
-    tail.connect(release).connect(bus)
-    tail.start(end, sample.tail + ahead, sample.last - ahead)
-    source.onended = () => held.disconnect()
-    tail.onended = () => release.disconnect()
-  }
-  return { load, ready, play, connect }
+  return { load, ready, stream }
 }
